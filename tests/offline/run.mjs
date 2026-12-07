@@ -3,7 +3,7 @@
 // fails if a feature breaks or anything tries to leave the package. See the README's section on
 // the offline browser test kit.
 //
-//   npm run test:offline -- [dist-folder-or-zip] [--only=convert,png,text,password,numbers,stamp,protect,crop,ocr,background,compress,insert,sign,compare,duplex]
+//   npm run test:offline -- [dist-folder-or-zip] [--only=convert,png,text,password,numbers,stamp,protect,crop,ocr,background,compress,insert,sign,compare,duplex,form]
 //                           [--cases=scan-g4.pdf,...] [--work=<dir>] [--verbose]
 //
 // --only runs some groups, --cases some files of the PDF -> PNG group, --work keeps the browser
@@ -26,7 +26,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import JSZip from 'jszip';
 import sharp from 'sharp';
 import { launch, newPage, serviceWorker, sleep } from './cdp.mjs';
-import { PDFDocument, PDFName, StandardFonts, degrees } from '@cantoo/pdf-lib';
+import { PDFDocument, PDFName, PDFString, StandardFonts, degrees } from '@cantoo/pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { SCAN_PAGES, TEXT_DOC, docx, g4ScanPdf, lockedPdf, picture, textPdf } from './fixtures.mjs';
 
@@ -45,7 +45,7 @@ const options = Object.fromEntries(
     })
 );
 const target = resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'dist');
-const groups = ['convert', 'png', 'text', 'password', 'numbers', 'stamp', 'protect', 'crop', 'ocr', 'background', 'compress', 'insert', 'sign', 'compare', 'duplex'];
+const groups = ['convert', 'png', 'text', 'password', 'numbers', 'stamp', 'protect', 'crop', 'ocr', 'background', 'compress', 'insert', 'sign', 'compare', 'duplex', 'form'];
 const only = options.only ? String(options.only).split(',') : groups;
 const say = (...parts) => console.log(...parts);
 
@@ -1617,6 +1617,115 @@ try {
       document.getElementById("dash-duplex-file").value = "";
       document.getElementById("dash-duplex-backs").value = "file";
     })()`);
+  });
+
+  await group('form', '16. Fill a PDF form (dashboard)', async () => {
+    // A locked two-page form: a name with a tooltip, a tick, a choice of two and a list of cities.
+    async function formPdf({ password = '', fields = true } = {}) {
+      const doc = await PDFDocument.create();
+      const [one, two] = [doc.addPage([600, 800]), doc.addPage([600, 800])];
+      if (fields) {
+        const form = doc.getForm();
+        const name = form.createTextField('applicant.name');
+        name.acroField.dict.set(PDFName.of('TU'), PDFString.of('Full name'));
+        name.addToPage(one, { x: 40, y: 700, width: 360, height: 28 });
+        form.createCheckBox('agree').addToPage(one, { x: 40, y: 640 });
+        const size = form.createRadioGroup('size');
+        size.addOptionToPage('S', one, { x: 40, y: 580 });
+        size.addOptionToPage('L', one, { x: 80, y: 580 });
+        const city = form.createDropdown('city');
+        city.addOptions(['Hà Nội', 'Huế', 'Sài Gòn']);
+        city.addToPage(two, { x: 40, y: 700, width: 200, height: 28 });
+      }
+      if (password) doc.encrypt({ userPassword: password, ownerPassword: 'offline-kit-owner' });
+      return Buffer.from(await doc.save());
+    }
+    async function pageTexts(file) {
+      const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(file.bytes), verbosity: 0 }).promise;
+      const texts = [];
+      for (let n = 1; n <= pdf.numPages; n++) {
+        texts.push((await (await pdf.getPage(n)).getTextContent()).items.map((item) => item.str).join(' ').trim());
+      }
+      return texts;
+    }
+    const shown = () =>
+      dash.evaluate(`JSON.stringify({
+        status: document.getElementById("form-status").textContent,
+        fields: [...document.querySelectorAll(".form-tool-field")].map((row) => row.textContent.trim() || row.dataset.name),
+        password: !document.getElementById("form-password-group").hidden,
+        save: !document.getElementById("run-form-btn").disabled })`).then(JSON.parse);
+    const waitFor = (test, seconds = 20) =>
+      poll(
+        dash,
+        `{ status: document.getElementById("form-status").textContent,
+           rows: document.querySelectorAll(".form-tool-field").length }`,
+        test,
+        seconds
+      );
+    const save = async (flatten) => {
+      await dash.evaluate(`(() => {
+        document.getElementById("form-flatten").checked = ${flatten};
+        document.getElementById("run-form-btn").click();
+      })()`);
+      const state = await waitFor((s) => /Saved|Could not/.test(s.status), 30);
+      return { state, file: await nextDownload(/Saved/.test(state.status) ? 30 : 3) };
+    };
+
+    await dash.evaluate(`document.querySelector('.menu-item[data-tab="form"]').click()`);
+    await putFile(dash, 'form-file-input', 'application.pdf', 'application/pdf', await formPdf({ password: 'kit-pass' }));
+    await waitFor((s) => /locked/.test(s.status));
+    let seen = await shown();
+    check('a locked form asks for its password, nothing to save yet', seen.password && !seen.save && !seen.fields.length, JSON.stringify(seen));
+
+    await dash.evaluate(`(() => {
+      document.getElementById("form-password").value = "kit-pass";
+      document.getElementById("form-open-btn").click();
+    })()`);
+    await waitFor((s) => s.rows > 0);
+    seen = await shown();
+    check(
+      'with the password: 4 fields in page order, the tooltip as the label, the page named',
+      seen.status === '4 field(s) to fill in.' && seen.save &&
+        JSON.stringify(seen.fields.map((f) => f.split(' ·')[0])) === JSON.stringify(['Full name', 'agree', 'size', 'city']) &&
+        seen.fields[3].includes('page 2'),
+      JSON.stringify(seen)
+    );
+
+    await dash.evaluate(`(() => {
+      const input = (name) => document.querySelector('.form-tool-field[data-name="' + name + '"]').querySelector("input, select, textarea");
+      input("applicant.name").value = "Nguyễn Văn Ánh";
+      input("agree").checked = true;
+      input("size").value = "L";
+      input("city").value = "Huế";
+    })()`);
+    let { state, file } = await save(false);
+    let bytes = file?.bytes;
+    let form = bytes ? (await PDFDocument.load(new Uint8Array(bytes))).getForm() : null;
+    const answers = form
+      ? [form.getTextField('applicant.name').getText(), form.getCheckBox('agree').isChecked(),
+         form.getRadioGroup('size').getSelected(), form.getDropdown('city').getSelected()[0]].join('|')
+      : 'no file';
+    check(
+      'saved still fillable: application_filled.pdf with every answer, no password',
+      /^application_filled( \(\d+\))?\.pdf$/.test(file?.name ?? '') && !bytes.includes('/Encrypt') &&
+        answers === 'Nguyễn Văn Ánh|true|L|Huế' && /4 field\(s\) filled in\.$/.test(state.status),
+      `${describe(file)}: ${answers} ${JSON.stringify(state)}`
+    );
+
+    ({ state, file } = await save(true));
+    const texts = file ? await pageTexts(file) : [];
+    form = file ? (await PDFDocument.load(new Uint8Array(file.bytes))).getForm() : null;
+    check(
+      'flattened: no field left, the Vietnamese answers written on their pages',
+      Boolean(file) && form.getFields().length === 0 && texts[0]?.includes('Nguyễn Văn Ánh') && texts[1]?.includes('Huế') &&
+        /flattened\.$/.test(state.status),
+      `${describe(file)}: ${JSON.stringify(texts)} ${JSON.stringify(state)}`
+    );
+
+    await putFile(dash, 'form-file-input', 'plain.pdf', 'application/pdf', await formPdf({ fields: false }));
+    await waitFor((s) => /no form fields/.test(s.status));
+    seen = await shown();
+    check('a PDF without a form says so, nothing to save', !seen.save && !seen.fields.length, JSON.stringify(seen));
   });
 
   // ---- where everything went

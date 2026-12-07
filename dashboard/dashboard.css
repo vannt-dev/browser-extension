@@ -314,6 +314,23 @@ textarea {
   cursor: pointer;
 }
 
+/* Fill a PDF form: one row per field, two columns where there is room. */
+.form-tool-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.form-tool-fields[hidden] {
+  display: none;
+}
+
+.form-tool-fields .dash-input,
+.form-tool-fields .dash-select {
+  width: 100%;
+  box-sizing: border-box;
+}
+
 /* Compare two PDFs: the two files side by side, then the results across the page. */
 .compare-files {
   display: grid;

@@ -1287,5 +1287,97 @@
         "content": "$1"
       }
     }
+  },
+  "menuForm": {
+    "message": "📝 Điền biểu mẫu PDF"
+  },
+  "formTitle": {
+    "message": "📝 Điền biểu mẫu PDF"
+  },
+  "formIntro": {
+    "message": "Chọn một biểu mẫu PDF, điền các ô rồi lưu: vẫn điền tiếp được, hoặc làm phẳng để câu trả lời thành một phần của trang và không sửa được nữa. Mọi việc diễn ra trên máy của bạn."
+  },
+  "formFlattenLabel": {
+    "message": "Làm phẳng: câu trả lời thành một phần của trang, không ai sửa được"
+  },
+  "formHint": {
+    "message": "Nút bấm và ô chữ ký không điền ở đây (ký bằng Ký PDF). PDF có mật khẩu được lưu ra không còn mật khẩu."
+  },
+  "runForm": {
+    "message": "📝 Lưu PDF đã điền"
+  },
+  "formNone": {
+    "message": "(không chọn)"
+  },
+  "formPage": {
+    "message": "trang $PAGE$",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      }
+    }
+  },
+  "formReading": {
+    "message": "Đang đọc biểu mẫu…"
+  },
+  "formFieldsFound": {
+    "message": "Có $COUNT$ ô để điền.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "formNoFields": {
+    "message": "$NAME$ không có ô biểu mẫu nào để điền.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "formWorking": {
+    "message": "Đang điền biểu mẫu…"
+  },
+  "formDone": {
+    "message": "✅ Đã lưu $NAME$, đã điền $COUNT$ ô.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "count": {
+        "content": "$2"
+      }
+    }
+  },
+  "formDoneFlat": {
+    "message": "✅ Đã lưu $NAME$, đã điền $COUNT$ ô, đã làm phẳng.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "count": {
+        "content": "$2"
+      }
+    }
+  },
+  "formError": {
+    "message": "❌ Không điền được biểu mẫu: $REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "statusFormTextUnsupported": {
+    "message": "Font biểu mẫu không viết được chữ"
+  },
+  "formTextUnsupported": {
+    "message": "Câu trả lời có ký tự mà font của biểu mẫu (chữ Latin, có cả tiếng Việt) không viết được: $CHARS$. Hãy viết không có các ký tự đó.",
+    "placeholders": {
+      "chars": {
+        "content": "$1"
+      }
+    }
   }
 }
