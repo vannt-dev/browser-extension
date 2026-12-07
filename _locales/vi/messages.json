@@ -1301,7 +1301,7 @@
     "message": "Làm phẳng: câu trả lời thành một phần của trang, không ai sửa được"
   },
   "formHint": {
-    "message": "Nút bấm và ô chữ ký được giữ nguyên (ký bằng Ký PDF). PDF có mật khẩu được lưu ra không còn mật khẩu."
+    "message": "Nút bấm và ô chữ ký không điền ở đây (ký bằng Ký PDF). PDF có mật khẩu được lưu ra không còn mật khẩu."
   },
   "runForm": {
     "message": "📝 Lưu PDF đã điền"

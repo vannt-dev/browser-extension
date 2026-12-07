@@ -1301,7 +1301,7 @@
     "message": "Flatten: make the answers part of the pages, so nobody can change them"
   },
   "formHint": {
-    "message": "Buttons and signature fields are left as they are (sign with Sign a PDF). A locked PDF is saved without its password."
+    "message": "Buttons and signature fields are not filled in here (sign with Sign a PDF). A locked PDF is saved without its password."
   },
   "runForm": {
     "message": "📝 Save the filled PDF"
