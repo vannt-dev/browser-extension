@@ -1287,5 +1287,97 @@
         "content": "$1"
       }
     }
+  },
+  "menuForm": {
+    "message": "📝 Fill a PDF form"
+  },
+  "formTitle": {
+    "message": "📝 Fill a PDF form"
+  },
+  "formIntro": {
+    "message": "Choose a PDF form, fill in its fields and save it: still fillable, or flattened so the answers become part of the pages and can no longer be changed. Everything happens on your device."
+  },
+  "formFlattenLabel": {
+    "message": "Flatten: make the answers part of the pages, so nobody can change them"
+  },
+  "formHint": {
+    "message": "Buttons and signature fields are left as they are (sign with Sign a PDF). A locked PDF is saved without its password."
+  },
+  "runForm": {
+    "message": "📝 Save the filled PDF"
+  },
+  "formNone": {
+    "message": "(none)"
+  },
+  "formPage": {
+    "message": "page $PAGE$",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      }
+    }
+  },
+  "formReading": {
+    "message": "Reading the form…"
+  },
+  "formFieldsFound": {
+    "message": "$COUNT$ field(s) to fill in.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "formNoFields": {
+    "message": "$NAME$ has no form fields to fill in.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "formWorking": {
+    "message": "Filling in the form…"
+  },
+  "formDone": {
+    "message": "✅ Saved $NAME$, $COUNT$ field(s) filled in.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "count": {
+        "content": "$2"
+      }
+    }
+  },
+  "formDoneFlat": {
+    "message": "✅ Saved $NAME$, $COUNT$ field(s) filled in, flattened.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "count": {
+        "content": "$2"
+      }
+    }
+  },
+  "formError": {
+    "message": "❌ Could not fill in the form: $REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "statusFormTextUnsupported": {
+    "message": "Text the form font cannot write"
+  },
+  "formTextUnsupported": {
+    "message": "The answers have characters the form font (Latin letters, Vietnamese included) cannot write: $CHARS$. Write them without those characters.",
+    "placeholders": {
+      "chars": {
+        "content": "$1"
+      }
+    }
   }
 }

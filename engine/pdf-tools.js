@@ -1,11 +1,20 @@
 /*! SPDX-License-Identifier: MIT | Copyright (c) 2026 Van Nguyen | github.com/vannt-dev/browser-extension */
 import {
   PDFArray,
+  PDFCheckBox,
+  PDFDict,
   PDFDocument,
+  PDFDropdown,
+  PDFHexString,
+  PDFInvalidObject,
   PDFName,
   PDFNumber,
+  PDFOptionList,
+  PDFRadioGroup,
   PDFRawStream,
   PDFRef,
+  PDFString,
+  PDFTextField,
   StandardFonts,
   decodePDFRawStream,
   degrees,
@@ -14,6 +23,7 @@ import {
 import { PDF_PASSWORD_NEEDED, PDF_PASSWORD_WRONG, pdfAlreadyProtectedError, pdfPasswordError } from './pdf-password.js';
 import { stampTextError } from './stamp-text.js';
 import { duplexCountError, duplexOrder } from './duplex.js';
+import { formTextError } from './form-text.js';
 import { fromView } from './page-view.js';
 import { checkPlacement, placementToPdf } from './signature.js';
 
@@ -34,31 +44,42 @@ function baseName(name) {
  * @param {string} [password]
  */
 async function load(file, password = '') {
+  const { doc, locked } = await openPdf(file, password);
+  if (!locked) return doc;
+  const open = await PDFDocument.create();
+  const pages = await open.copyPages(doc, doc.getPageIndices());
+  pages.forEach((page) => open.addPage(page));
+  return open;
+}
+
+/**
+ * Opens a PDF as it is, unlocking one locked with a password (or one that only limits printing or
+ * copying). `locked` says it was: its objects are read unlocked, but saved as they are it would
+ * still name its encryption.
+ * @param {File} file
+ * @param {string} [password]
+ * @returns {Promise<{ doc: PDFDocument, locked: boolean }>}
+ */
+async function openPdf(file, password = '') {
   const bytes = await file.arrayBuffer();
   try {
-    return await PDFDocument.load(bytes);
+    return { doc: await PDFDocument.load(bytes), locked: false };
   } catch (error) {
     if (!/encrypted/i.test(error?.message || '')) {
       // pdf-lib's own messages do not say which file of a batch was the problem.
       throw new Error(`Cannot open ${file.name}: ${error?.message || 'it could not be read'}`);
     }
   }
-  let locked = null;
   for (const attempt of password ? ['', password] : ['']) {
     try {
-      locked = await PDFDocument.load(bytes, { password: attempt });
-      break;
+      return { doc: await PDFDocument.load(bytes, { password: attempt }), locked: true };
     } catch (error) {
       if (!/password/i.test(error?.message || '')) {
         throw new Error(`Cannot open ${file.name}: ${error?.message || 'it could not be read'}`);
       }
     }
   }
-  if (!locked) throw pdfPasswordError(file.name, password ? PDF_PASSWORD_WRONG : PDF_PASSWORD_NEEDED);
-  const open = await PDFDocument.create();
-  const pages = await open.copyPages(locked, locked.getPageIndices());
-  pages.forEach((page) => open.addPage(page));
-  return open;
+  throw pdfPasswordError(file.name, password ? PDF_PASSWORD_WRONG : PDF_PASSWORD_NEEDED);
 }
 
 function toBlob(bytes) {
@@ -897,5 +918,215 @@ export async function compressPdf(file, { level = 'medium', password = '', recod
     compressedSize: smaller ? bytes.length : file.size,
     smaller,
     imagesCompressed,
+  };
+}
+
+// ---------------------------------------------------------------- forms
+
+/** What kind of answer a form field takes; null for the ones that are not filled in (buttons, signatures). */
+function fieldKind(field) {
+  if (field instanceof PDFTextField) return 'text';
+  if (field instanceof PDFCheckBox) return 'checkbox';
+  if (field instanceof PDFRadioGroup) return 'radio';
+  if (field instanceof PDFDropdown) return 'dropdown';
+  if (field instanceof PDFOptionList) return 'list';
+  return null;
+}
+
+/** A text field's text; rich text, which pdf-lib does not read, reads as empty. */
+function textOf(field) {
+  try {
+    return field.getText() ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** A field's answer as the dashboard shows it: a text, a tick, a choice or a list of choices. */
+function answerOf(field, kind) {
+  if (kind === 'text') return textOf(field);
+  if (kind === 'checkbox') return field.isChecked();
+  if (kind === 'radio') return field.getSelected() ?? '';
+  if (kind === 'dropdown') return field.getSelected()[0] ?? '';
+  return field.getSelected();
+}
+
+const answered = (answer) => (Array.isArray(answer) ? answer.length > 0 : Boolean(answer));
+
+/** The field's tooltip, which form makers write for people, or else its name. */
+function labelOf(field) {
+  const tooltip = field.acroField.dict.lookup(PDFName.of('TU'));
+  const text = tooltip instanceof PDFString || tooltip instanceof PDFHexString ? tooltip.decodeText().trim() : '';
+  return text || field.getName();
+}
+
+/** The fields that can be filled in, page by page and in the form's order on each page. */
+function formFields(doc) {
+  const pageOf = new Map();
+  doc.getPages().forEach((page, index) => {
+    const annots = page.node.Annots();
+    for (let i = 0; i < (annots?.size() ?? 0); i++) {
+      const ref = annots.get(i);
+      if (ref instanceof PDFRef && !pageOf.has(ref.toString())) pageOf.set(ref.toString(), index + 1);
+    }
+  });
+  const firstPage = (field) => {
+    for (const widget of field.acroField.getWidgets()) {
+      const page = pageOf.get(doc.context.getObjectRef(widget.dict)?.toString());
+      if (page) return page;
+    }
+    return null;
+  };
+  return doc
+    .getForm()
+    .getFields()
+    .map((field, order) => ({ field, kind: fieldKind(field), page: firstPage(field), order }))
+    .filter(({ kind }) => kind)
+    .sort((a, b) => (a.page ?? Infinity) - (b.page ?? Infinity) || a.order - b.order);
+}
+
+/**
+ * Lists the fields of a PDF form that can be filled in, with what each holds now. Buttons and
+ * signature fields are left out (a PDF is signed with signPdf).
+ * @param {File} file
+ * @param {object} [options]
+ * @param {string} [options.password] The password, if the PDF is locked with one
+ * @returns {Promise<Array<{ name: string, label: string, type: 'text'|'checkbox'|'radio'|'dropdown'|'list',
+ *   value: string|boolean|string[], page: number|null, readOnly: boolean, multiline?: boolean,
+ *   maxLength?: number|null, options?: string[], editable?: boolean, multiSelect?: boolean }>>}
+ */
+export async function listPdfFormFields(file, { password = '' } = {}) {
+  const { doc } = await openPdf(file, password);
+  return formFields(doc).map(({ field, kind, page }) => {
+    const entry = {
+      name: field.getName(),
+      label: labelOf(field),
+      type: kind,
+      value: answerOf(field, kind),
+      page,
+      readOnly: field.isReadOnly(),
+    };
+    if (kind === 'text') Object.assign(entry, { multiline: field.isMultiline(), maxLength: field.getMaxLength() ?? null });
+    if (kind === 'radio' || kind === 'dropdown' || kind === 'list') entry.options = field.getOptions();
+    if (kind === 'dropdown') entry.editable = field.isEditable();
+    if (kind === 'list') entry.multiSelect = field.isMultiselect();
+    return entry;
+  });
+}
+
+/** Puts an answer in a field: an empty one clears it. */
+function setAnswer(field, kind, value) {
+  if (kind === 'text') {
+    // Composed, so a Vietnamese letter typed as a base and its marks is the one letter the font has.
+    let text = String(value ?? '').normalize('NFC');
+    if (!field.isMultiline()) text = text.replace(/\r?\n/g, ' ');
+    const max = field.getMaxLength();
+    if (max !== undefined && text.length > max) {
+      throw new Error(`"${labelOf(field)}" takes at most ${max} characters.`);
+    }
+    field.setText(text || undefined);
+  } else if (kind === 'checkbox') {
+    if (value) field.check();
+    else field.uncheck();
+  } else if (kind === 'radio' || kind === 'dropdown') {
+    const choice = String(value ?? '');
+    if (!choice) field.clear();
+    else if (kind === 'radio' || field.isEditable() || field.getOptions().includes(choice)) field.select(choice);
+    else throw new Error(`"${labelOf(field)}" has no choice "${choice}".`);
+  } else {
+    const choices = [].concat(value ?? []).map(String).filter(Boolean);
+    if (choices.length) field.select(choices);
+    else field.clear();
+  }
+}
+
+/** The letters a field's look is drawn with. */
+function lettersDrawn(field, kind) {
+  if (kind === 'text') return textOf(field);
+  if (kind === 'dropdown') return field.getSelected().join('');
+  // An option list shows every choice.
+  if (kind === 'list') return field.getOptions().join('');
+  return '';
+}
+
+/**
+ * Draws again how the changed fields look (and any field with no look of its own): in Helvetica
+ * when it can write every letter, else in the bundled Noto Sans (Latin, Vietnamese included).
+ */
+async function drawAnswers(doc, fields, flatten) {
+  const redraw = fields.filter(({ field }) => field.needsAppearancesUpdate());
+  if (!redraw.length) return;
+  const letters = [...new Set(redraw.map(({ field, kind }) => lettersDrawn(field, kind)).join(''))].filter(
+    (ch) => ch.codePointAt(0) >= 32
+  );
+  let font = await doc.embedFont(StandardFonts.Helvetica);
+  const latin = new Set(font.getCharacterSet());
+  if (letters.some((ch) => !latin.has(ch.codePointAt(0)))) {
+    const [{ default: fontkit }, bytes] = await Promise.all([import('@cantoo/fontkit'), stampFontBytes()]);
+    doc.registerFontkit(fontkit);
+    // A form left fillable keeps the whole font, so what is typed into it later can be written too.
+    font = await doc.embedFont(bytes, { subset: flatten });
+    const drawable = new Set(font.getCharacterSet());
+    const missing = letters.filter((ch) => !drawable.has(ch.codePointAt(0)));
+    if (missing.length) throw formTextError(missing);
+  }
+  for (const { field } of redraw) {
+    try {
+      field.defaultUpdateAppearances(font);
+    } catch (error) {
+      // A field pdf-lib cannot draw (rich text, for one) keeps the look it had.
+      console.warn(`Fill PDF form: ${field.getName()} keeps its old look:`, error);
+    }
+  }
+}
+
+/**
+ * A PDF opened with its password still holds the cross-reference streams and the encryption
+ * settings it was read from, and would write them out again; without them it saves unlocked.
+ * (pdf-lib keeps a cross-reference stream of a locked PDF as bytes it could not read.)
+ */
+function forgetEncryption(doc) {
+  const isType = (dict, type) => dict.lookup(PDFName.of('Type')) === PDFName.of(type);
+  for (const [ref, object] of doc.context.enumerateIndirectObjects()) {
+    let stale = false;
+    if (object instanceof PDFRawStream) stale = isType(object.dict, 'XRef');
+    else if (object instanceof PDFDict) {
+      stale = object.get(PDFName.of('Filter')) === PDFName.of('Standard') && object.has(PDFName.of('U'));
+    } else if (object instanceof PDFInvalidObject) {
+      const bytes = new Uint8Array(object.sizeInBytes());
+      object.copyBytesInto(bytes, 0);
+      stale = /\/Type\s*\/XRef\b/.test(new TextDecoder('latin1').decode(bytes));
+    }
+    if (stale) doc.context.delete(ref);
+  }
+}
+
+/**
+ * Fills in a PDF form and saves it, still fillable or flattened: with `flatten`, the answers
+ * become part of the pages and the fields are taken away, so nobody can change them.
+ * @param {File} file
+ * @param {object} options
+ * @param {Object<string, string|boolean|string[]>} options.values Answers by field name: a text, a tick,
+ *   a choice ('' for none) or, for an option list, the choices. Fields not named keep their answer,
+ *   and read-only fields are never changed.
+ * @param {boolean} [options.flatten]
+ * @param {string} [options.password] The password, if the PDF is locked with one
+ * @returns {Promise<{ blob: Blob, filename: string, filled: number }>} `filled`: the fields with an answer
+ */
+export async function fillPdfForm(file, { values = {}, flatten = false, password = '' } = {}) {
+  const { doc, locked } = await openPdf(file, password);
+  const fields = formFields(doc);
+  if (!fields.length) throw new Error(`${file.name} has no form fields to fill.`);
+  for (const { field, kind } of fields) {
+    if (!field.isReadOnly() && Object.hasOwn(values, field.getName())) setAnswer(field, kind, values[field.getName()]);
+  }
+  const filled = fields.filter(({ field, kind }) => answered(answerOf(field, kind))).length;
+  await drawAnswers(doc, fields, flatten);
+  if (flatten) doc.getForm().flatten({ updateFieldAppearances: false });
+  if (locked) forgetEncryption(doc);
+  return {
+    blob: toBlob(await doc.save({ updateFieldAppearances: false })),
+    filename: `${baseName(file.name)}_filled.pdf`,
+    filled,
   };
 }

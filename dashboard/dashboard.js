@@ -9,6 +9,7 @@ import { applyI18n, bindLanguageSelect, loadLanguage, t } from '../shared/i18n.j
 import { errorReason, shortStatus } from '../shared/error-text.js';
 import { setupSignTool, showSignTexts } from './sign-tool.js';
 import { setupCompareTool, showCompareTexts } from './compare-tool.js';
+import { setupFormTool, showFormTexts } from './form-tool.js';
 
 // Heavy engines are fetched on first use so opening the dashboard does not have
 // to parse the OCR, DOCX and PDF runtimes up front.
@@ -245,6 +246,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupAiStudio();
   setupCropTool();
   setupSignTool();
+  setupFormTool();
   setupCompareTool();
   setupLightbox();
   setupDevTools();
@@ -1069,6 +1071,7 @@ function setupSettingsPersistence() {
       showFormatFields();
       showCropArea();
       showSignTexts();
+      showFormTexts();
       showCompareTexts();
     });
   }

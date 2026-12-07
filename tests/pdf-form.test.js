@@ -1,0 +1,174 @@
+import { describe, it, expect, beforeAll } from 'vitest';
+import { readFile } from 'fs/promises';
+import { resolve } from 'path';
+import { PDFDocument, PDFName, PDFString } from '@cantoo/pdf-lib';
+import { fillPdfForm, listPdfFormFields } from '../engine/pdf-tools.js';
+import { FORM_TEXT_UNSUPPORTED } from '../engine/form-text.js';
+import { PDF_PASSWORD_NEEDED } from '../engine/pdf-password.js';
+import { errorReason, shortStatus } from '../shared/error-text.js';
+
+beforeAll(() => {
+  // The engine fetches its font from the package; here the package is the repository.
+  const fetchOnline = globalThis.fetch;
+  globalThis.fetch = async (url, ...rest) => {
+    const font = /\/assets\/fonts\/([^/?#]+)$/.exec(new URL(url).pathname);
+    return font ? new Response(await readFile(resolve('assets/fonts', font[1]))) : fetchOnline(url, ...rest);
+  };
+});
+
+/** A two-page form with one field of each kind, the way a form-making program writes them. */
+async function formPdf(name = 'application.pdf', { password } = {}) {
+  const doc = await PDFDocument.create();
+  const [one, two] = [doc.addPage([600, 800]), doc.addPage([600, 800])];
+  const form = doc.getForm();
+  // Added out of page order: the list follows the pages.
+  const notes = form.createTextField('notes');
+  notes.enableMultiline();
+  notes.addToPage(two, { x: 40, y: 600, width: 400, height: 80 });
+  const fullName = form.createTextField('person.name');
+  fullName.setMaxLength(40);
+  fullName.addToPage(one, { x: 40, y: 700, width: 300, height: 24 });
+  fullName.acroField.dict.set(PDFName.of('TU'), PDFString.of('Full name'));
+  const id = form.createTextField('person.id');
+  id.setText('A-17');
+  id.enableReadOnly();
+  id.addToPage(one, { x: 40, y: 650, width: 200, height: 24 });
+  form.createCheckBox('agree').addToPage(one, { x: 40, y: 600 });
+  const size = form.createRadioGroup('size');
+  size.addOptionToPage('S', one, { x: 40, y: 550 });
+  size.addOptionToPage('L', one, { x: 80, y: 550 });
+  const city = form.createDropdown('city');
+  city.addOptions(['Hanoi', 'Hue', 'Saigon']);
+  city.addToPage(one, { x: 40, y: 500, width: 200, height: 24 });
+  const days = form.createOptionList('days');
+  days.addOptions(['Mon', 'Tue', 'Wed']);
+  days.enableMultiselect();
+  days.addToPage(two, { x: 40, y: 400, width: 200, height: 60 });
+  form.createButton('print').addToPage('Print', two, { x: 40, y: 300 });
+  if (password) doc.encrypt({ userPassword: password, ownerPassword: 'owner-secret' });
+  return new File([await doc.save()], name, { type: 'application/pdf' });
+}
+
+async function reopen(blob) {
+  return PDFDocument.load(await blob.arrayBuffer());
+}
+
+describe('listPdfFormFields', () => {
+  it('lists the fields that can be filled, page by page, with what they hold now', async () => {
+    const fields = await listPdfFormFields(await formPdf());
+
+    expect(fields.map((f) => f.name)).toEqual(['person.name', 'person.id', 'agree', 'size', 'city', 'notes', 'days']);
+    const byName = Object.fromEntries(fields.map((f) => [f.name, f]));
+    expect(byName['person.name']).toMatchObject({ type: 'text', label: 'Full name', value: '', maxLength: 40, page: 1, readOnly: false });
+    expect(byName['person.id']).toMatchObject({ type: 'text', label: 'person.id', value: 'A-17', readOnly: true });
+    expect(byName.notes).toMatchObject({ type: 'text', multiline: true, page: 2 });
+    expect(byName.agree).toMatchObject({ type: 'checkbox', value: false });
+    expect(byName.size).toMatchObject({ type: 'radio', value: '', options: ['S', 'L'] });
+    expect(byName.city).toMatchObject({ type: 'dropdown', value: '', options: ['Hanoi', 'Hue', 'Saigon'], editable: false });
+    expect(byName.days).toMatchObject({ type: 'list', value: [], options: ['Mon', 'Tue', 'Wed'], multiSelect: true });
+  });
+
+  it('gives an empty list for a PDF without a form', async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage();
+    const plain = new File([await doc.save()], 'plain.pdf', { type: 'application/pdf' });
+    expect(await listPdfFormFields(plain)).toEqual([]);
+    await expect(fillPdfForm(plain, { values: {} })).rejects.toThrow(/plain\.pdf has no form fields/);
+  });
+});
+
+describe('fillPdfForm', () => {
+  const answers = {
+    'person.name': 'Jane Doe',
+    'person.id': 'changed?',
+    agree: true,
+    size: 'L',
+    city: 'Hue',
+    notes: 'Line one\nLine two',
+    days: ['Mon', 'Wed'],
+  };
+
+  it('fills every kind of field and keeps the form fillable', async () => {
+    const result = await fillPdfForm(await formPdf(), { values: answers });
+
+    expect(result.filename).toBe('application_filled.pdf');
+    expect(result.blob.type).toBe('application/pdf');
+    expect(result.filled).toBe(7);
+    const form = (await reopen(result.blob)).getForm();
+    expect(form.getTextField('person.name').getText()).toBe('Jane Doe');
+    // A read-only field keeps what it had.
+    expect(form.getTextField('person.id').getText()).toBe('A-17');
+    expect(form.getCheckBox('agree').isChecked()).toBe(true);
+    expect(form.getRadioGroup('size').getSelected()).toBe('L');
+    expect(form.getDropdown('city').getSelected()).toEqual(['Hue']);
+    expect(form.getTextField('notes').getText()).toBe('Line one\nLine two');
+    expect(form.getOptionList('days').getSelected()).toEqual(['Mon', 'Wed']);
+  });
+
+  it('clears what is left empty', async () => {
+    const filled = await fillPdfForm(await formPdf(), { values: answers });
+    const file = new File([filled.blob], 'again.pdf', { type: 'application/pdf' });
+
+    const cleared = await fillPdfForm(file, { values: { 'person.name': '', agree: false, size: '', city: '', days: [] } });
+
+    const form = (await reopen(cleared.blob)).getForm();
+    expect(form.getTextField('person.name').getText() ?? '').toBe('');
+    expect(form.getCheckBox('agree').isChecked()).toBe(false);
+    expect(form.getRadioGroup('size').getSelected()).toBeUndefined();
+    expect(form.getDropdown('city').getSelected()).toEqual([]);
+    expect(form.getOptionList('days').getSelected()).toEqual([]);
+    expect(cleared.filled).toBe(2); // person.id (read-only) and notes kept theirs
+  });
+
+  it('flattens: the answers become part of the page and no field is left', async () => {
+    const result = await fillPdfForm(await formPdf(), { values: answers, flatten: true });
+
+    const doc = await reopen(result.blob);
+    expect(doc.getForm().getFields()).toHaveLength(0);
+    expect(doc.getPageCount()).toBe(2);
+    // The answers are drawn on the pages as form pictures (XObjects).
+    const xObjects = doc.getPage(0).node.Resources().lookup(PDFName.of('XObject'));
+    expect(xObjects?.keys().length).toBeGreaterThan(0);
+  });
+
+  it('writes Vietnamese, filled in and flattened', async () => {
+    const values = { 'person.name': 'Nguyễn Văn Ánh', city: 'Hue' };
+
+    const kept = await fillPdfForm(await formPdf(), { values });
+    expect((await reopen(kept.blob)).getForm().getTextField('person.name').getText()).toBe('Nguyễn Văn Ánh');
+
+    const flat = await fillPdfForm(await formPdf(), { values, flatten: true });
+    expect((await reopen(flat.blob)).getForm().getFields()).toHaveLength(0);
+  });
+
+  it('refuses text its font cannot draw, naming the characters', async () => {
+    const error = await fillPdfForm(await formPdf(), { values: { 'person.name': '王小明' } }).catch((e) => e);
+
+    expect(error.code).toBe(FORM_TEXT_UNSUPPORTED);
+    expect(error.characters).toBe('王 小 明');
+    expect(error.message).toMatch(/王 小 明/);
+    expect(shortStatus(error)).toBe('Text the form font cannot write');
+    expect(errorReason(error, 'dashboard')).toBe(error.message);
+  });
+
+  it('refuses an answer longer than its field takes', async () => {
+    await expect(fillPdfForm(await formPdf(), { values: { 'person.name': 'x'.repeat(41) } })).rejects.toThrow(
+      /"Full name" takes at most 40 characters/
+    );
+  });
+
+  it('opens a locked form with its password, and saves it without one', async () => {
+    const locked = await formPdf('locked.pdf', { password: 'pw' });
+    await expect(listPdfFormFields(locked)).rejects.toMatchObject({ code: PDF_PASSWORD_NEEDED });
+
+    const fields = await listPdfFormFields(locked, { password: 'pw' });
+    expect(fields).toHaveLength(7);
+
+    const result = await fillPdfForm(locked, { values: { 'person.name': 'Jane Doe' }, password: 'pw' });
+    const bytes = new Uint8Array(await result.blob.arrayBuffer());
+    expect(Buffer.from(bytes).includes('/Encrypt')).toBe(false);
+    const doc = await PDFDocument.load(bytes);
+    expect(doc.getForm().getTextField('person.name').getText()).toBe('Jane Doe');
+    expect(doc.getPageCount()).toBe(2);
+  });
+});
