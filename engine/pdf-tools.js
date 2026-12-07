@@ -13,6 +13,7 @@ import {
 } from '@cantoo/pdf-lib';
 import { PDF_PASSWORD_NEEDED, PDF_PASSWORD_WRONG, pdfAlreadyProtectedError, pdfPasswordError } from './pdf-password.js';
 import { stampTextError } from './stamp-text.js';
+import { duplexCountError, duplexOrder } from './duplex.js';
 import { fromView } from './page-view.js';
 import { checkPlacement, placementToPdf } from './signature.js';
 
@@ -101,6 +102,42 @@ export async function mergePdfs(files, { password = '' } = {}) {
   return {
     blob: toBlob(await merged.save()),
     filename: `${baseName(files[0].name)}_merged.pdf`,
+    pageCount: merged.getPageCount(),
+  };
+}
+
+/**
+ * Merges a double-sided scan made on a one-sided scanner into one PDF in reading order: front 1,
+ * back 1, front 2, back 2... The fronts and the backs come as two PDFs, or as one PDF with every
+ * front and then every back. Pages are copied as they are, not redrawn.
+ * @param {File} file The fronts, or (without `backs`) every front and then every back
+ * @param {object} [options]
+ * @param {File|null} [options.backs] The PDF of the back sides
+ * @param {boolean} [options.backsReversed] The backs were scanned last sheet first, as they are
+ *   when the stack is turned over (the default)
+ * @param {string} [options.password] The password of a locked PDF (the same for both files)
+ * @returns {Promise<{ blob: Blob, filename: string, pageCount: number }>}
+ */
+export async function mergeDuplexScan(file, { backs = null, backsReversed = true, password = '' } = {}) {
+  const fronts = await load(file, password);
+  const back = backs ? await load(backs, password) : fronts;
+  const frontCount = fronts.getPageCount();
+  const backCount = backs ? back.getPageCount() : 0;
+  if (backs && frontCount !== backCount) throw duplexCountError(file.name, frontCount, backCount);
+  if (!backs && frontCount % 2) throw duplexCountError(file.name, frontCount);
+  const sheets = backs ? frontCount : frontCount / 2;
+  // In one PDF, the backs start after the last front.
+  const backStart = backs ? 0 : sheets;
+  const merged = await PDFDocument.create();
+  // Each stack copied in one go, so what its pages share (fonts, pictures) is copied once.
+  const stacks = {
+    front: await merged.copyPages(fronts, fronts.getPageIndices().slice(0, sheets)),
+    back: await merged.copyPages(back, back.getPageIndices().slice(backStart, backStart + sheets)),
+  };
+  for (const { side, index } of duplexOrder(sheets, backsReversed)) merged.addPage(stacks[side][index]);
+  return {
+    blob: toBlob(await merged.save()),
+    filename: `${baseName(file.name)}_duplex.pdf`,
     pageCount: merged.getPageCount(),
   };
 }

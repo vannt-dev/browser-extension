@@ -799,6 +799,58 @@
   "insertNeedsPdf": {
     "message": "Hãy chọn PDF để lấy trang trước."
   },
+  "formatPdfDuplex": {
+    "message": "Ghép bản scan hai mặt: mặt trước + mặt sau (.pdf)"
+  },
+  "duplexBacksLabel": {
+    "message": "Các mặt sau nằm ở:"
+  },
+  "duplexBacksFile": {
+    "message": "Một PDF khác"
+  },
+  "duplexBacksSecondHalf": {
+    "message": "Cùng PDF này: hết các mặt trước rồi đến các mặt sau"
+  },
+  "duplexFileLabel": {
+    "message": "PDF chứa các mặt sau:"
+  },
+  "duplexReversedLabel": {
+    "message": "Các mặt sau theo thứ tự ngược (lật cả xấp giấy lại để scan)"
+  },
+  "duplexHint": {
+    "message": "Dành cho tài liệu hai mặt scan bằng máy chỉ scan một mặt. Mỗi PDF trong danh sách là các mặt trước; file làm ra theo thứ tự trước 1, sau 1, trước 2, sau 2... Số trang mặt trước và mặt sau phải bằng nhau: nếu thiếu một mặt, hãy thêm một trang trắng vào chỗ đó bằng Chèn trang trước. PDF có mật khẩu, kể cả PDF mặt sau, mở bằng ô Mật khẩu PDF bên dưới."
+  },
+  "duplexNeedsBacks": {
+    "message": "Hãy chọn PDF chứa các mặt sau trước."
+  },
+  "statusDuplexUneven": {
+    "message": "Hai mặt không khớp"
+  },
+  "duplexUneven": {
+    "message": "Mặt trước ($NAME$) có $FRONTS$ trang nhưng mặt sau có $BACKS$: bản scan hai mặt cần đủ mặt sau cho mỗi mặt trước. Hãy thêm mặt còn thiếu thành một trang trắng (Chèn trang) rồi ghép lại.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "fronts": {
+        "content": "$2"
+      },
+      "backs": {
+        "content": "$3"
+      }
+    }
+  },
+  "duplexOdd": {
+    "message": "$NAME$ có $COUNT$ trang: một PDF chứa hết mặt trước rồi đến mặt sau phải có số trang chẵn. Hãy thêm mặt còn thiếu thành một trang trắng (Chèn trang) rồi ghép lại.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "count": {
+        "content": "$2"
+      }
+    }
+  },
   "menuSign": {
     "message": "✍️ Ký PDF"
   },

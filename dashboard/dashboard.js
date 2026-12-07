@@ -76,6 +76,18 @@ function showInsertProblem(problem) {
   error.textContent = problem;
   error.style.display = problem ? 'block' : 'none';
 }
+// Merge a double-sided scan: the backs in their own PDF, or after the fronts in the same one.
+const DUPLEX_BACKS_IN_FILE = () => field('dash-duplex-backs')?.value !== 'second-half';
+const DUPLEX_OPTIONS = () => ({
+  backs: DUPLEX_BACKS_IN_FILE() ? field('dash-duplex-file')?.files?.[0] || null : null,
+  backsReversed: field('dash-duplex-reversed')?.checked ?? true,
+});
+function showDuplexProblem(problem) {
+  const error = field('dash-duplex-error');
+  if (!error) return;
+  error.textContent = problem;
+  error.style.display = problem ? 'block' : 'none';
+}
 // How much image quality Compress PDF keeps: low, medium or high.
 const COMPRESS_LEVEL = () => field('dash-compress-level')?.value || 'medium';
 // A size as people read it: 820 KB, 2.4 MB.
@@ -142,6 +154,15 @@ function showFormatFields() {
     if (field(id)) field(id).style.display = show ? 'flex' : 'none';
   }
   showInsertProblem('');
+  // Merge a double-sided scan: the file field only when the backs are in a PDF of their own.
+  const duplexShows = {
+    'dash-duplex-group': format === 'pdf-duplex',
+    'dash-duplex-file-group': DUPLEX_BACKS_IN_FILE(),
+  };
+  for (const [id, show] of Object.entries(duplexShows)) {
+    if (field(id)) field(id).style.display = show ? 'flex' : 'none';
+  }
+  showDuplexProblem('');
   // Compress PDF has its own choice of picture quality; the image slider would do nothing there.
   const qualityGroup = field('dash-quality-group');
   if (qualityGroup) qualityGroup.style.display = format === 'pdf-compress' ? 'none' : '';
@@ -150,8 +171,11 @@ function showFormatFields() {
 }
 dashTargetFormat?.addEventListener('change', showFormatFields);
 field('dash-stamp-position')?.addEventListener('change', showFormatFields);
-for (const id of ['dash-insert-what', 'dash-insert-place']) field(id)?.addEventListener('change', showFormatFields);
+for (const id of ['dash-insert-what', 'dash-insert-place', 'dash-duplex-backs']) {
+  field(id)?.addEventListener('change', showFormatFields);
+}
 field('dash-insert-file')?.addEventListener('change', () => showInsertProblem(''));
+field('dash-duplex-file')?.addEventListener('change', () => showDuplexProblem(''));
 field('dash-protect-show')?.addEventListener('change', (e) => {
   for (const id of ['dash-protect-password', 'dash-protect-confirm']) field(id).type = e.target.checked ? 'text' : 'password';
 });
@@ -725,6 +749,15 @@ async function executeDashBatchConversion() {
       return;
     }
   }
+  // The backs of a double-sided scan in their own PDF need that PDF, said the same way.
+  if (targetFormat === 'pdf-duplex' && DUPLEX_BACKS_IN_FILE()) {
+    const backs = field('dash-duplex-file')?.files?.[0];
+    if (!backs || !isPdfFile(backs)) {
+      showDuplexProblem(t('duplexNeedsBacks'));
+      field('dash-duplex-file')?.focus();
+      return;
+    }
+  }
 
   dashConvertBtn.disabled = true;
   dashConvertBtn.textContent = t('batchConverting');
@@ -859,6 +892,12 @@ async function processDashSingleFile(file, targetFormat, quality) {
     if (!isPdfFile(file)) throw new Error(t('statusSkippedNotPdf'));
     const { insertPdfPages } = await loadPdfTools();
     return insertPdfPages(file, { ...INSERT_OPTIONS(), ...PDF_OPTIONS() });
+  }
+
+  if (targetFormat === 'pdf-duplex') {
+    if (!isPdfFile(file)) throw new Error(t('statusSkippedNotPdf'));
+    const { mergeDuplexScan } = await loadPdfTools();
+    return mergeDuplexScan(file, { ...DUPLEX_OPTIONS(), ...PDF_OPTIONS() });
   }
 
   if (targetFormat === 'pdf-compress') {

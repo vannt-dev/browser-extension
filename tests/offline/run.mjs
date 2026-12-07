@@ -3,7 +3,7 @@
 // fails if a feature breaks or anything tries to leave the package. See the README's section on
 // the offline browser test kit.
 //
-//   npm run test:offline -- [dist-folder-or-zip] [--only=convert,png,text,password,numbers,stamp,protect,crop,ocr,background,compress,insert,sign,compare]
+//   npm run test:offline -- [dist-folder-or-zip] [--only=convert,png,text,password,numbers,stamp,protect,crop,ocr,background,compress,insert,sign,compare,duplex]
 //                           [--cases=scan-g4.pdf,...] [--work=<dir>] [--verbose]
 //
 // --only runs some groups, --cases some files of the PDF -> PNG group, --work keeps the browser
@@ -45,7 +45,7 @@ const options = Object.fromEntries(
     })
 );
 const target = resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'dist');
-const groups = ['convert', 'png', 'text', 'password', 'numbers', 'stamp', 'protect', 'crop', 'ocr', 'background', 'compress', 'insert', 'sign', 'compare'];
+const groups = ['convert', 'png', 'text', 'password', 'numbers', 'stamp', 'protect', 'crop', 'ocr', 'background', 'compress', 'insert', 'sign', 'compare', 'duplex'];
 const only = options.only ? String(options.only).split(',') : groups;
 const say = (...parts) => console.log(...parts);
 
@@ -1514,6 +1514,109 @@ try {
       !state.timedOut && state.summary === 'Text changed on 1 of 3 pages. Words added: 1, words removed: 1.',
       JSON.stringify(state)
     );
+  });
+
+  await group('duplex', '15. Merge a double-sided scan (dashboard)', async () => {
+    // Pages that say which side of which sheet they are, as a one-sided scanner gives them.
+    async function sidesPdf(labels, password = '') {
+      const doc = await PDFDocument.create();
+      const font = await doc.embedFont(StandardFonts.Helvetica);
+      for (const label of labels) doc.addPage([400, 300]).drawText(label, { x: 40, y: 140, size: 28, font });
+      if (password) doc.encrypt({ userPassword: password, ownerPassword: 'offline-kit-owner' });
+      return Buffer.from(await doc.save());
+    }
+    async function labelsOf(file) {
+      try {
+        const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(file.bytes), verbosity: 0 }).promise;
+        const labels = [];
+        for (let n = 1; n <= pdf.numPages; n++) {
+          const items = (await (await pdf.getPage(n)).getTextContent()).items;
+          labels.push(items.map((item) => item.str).join('').trim());
+        }
+        return labels.join(', ');
+      } catch (error) {
+        return String(error.message);
+      }
+    }
+    const reading = 'Front 1, Back 1, Front 2, Back 2, Front 3, Back 3';
+    const setReversed = (on) =>
+      dash.evaluate(`document.getElementById("dash-duplex-reversed").checked = ${on}`);
+
+    const shown = await dash.evaluate(`(() => {
+      const select = document.getElementById("dash-target-format");
+      select.value = "pdf-duplex";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      const display = (id) => getComputedStyle(document.getElementById(id)).display;
+      const backs = document.getElementById("dash-duplex-backs");
+      const before = [display("dash-duplex-group"), display("dash-duplex-file-group"),
+        document.getElementById("dash-duplex-reversed").checked];
+      backs.value = "second-half";
+      backs.dispatchEvent(new Event("change", { bubbles: true }));
+      const after = display("dash-duplex-file-group");
+      backs.value = "file";
+      backs.dispatchEvent(new Event("change", { bubbles: true }));
+      return [...before, after].join(",");
+    })()`);
+    check(
+      'the duplex fields show, the backs file only for "another PDF", reverse order ticked by default',
+      shown === 'flex,flex,true,none',
+      shown
+    );
+
+    let { state, file } = await dashConvert('fronts.pdf', 'application/pdf', await sidesPdf(['Front 1', 'Front 2', 'Front 3']), 'pdf-duplex', {
+      seconds: 10,
+      expectFile: false,
+    });
+    const problem = await dash.evaluate(`(() => {
+      const error = document.getElementById("dash-duplex-error");
+      return getComputedStyle(error).display === "none" ? "" : error.textContent;
+    })()`);
+    check(
+      'backs in another PDF with none chosen: says so by the field, writes no file',
+      /Choose the PDF of the back sides/.test(problem) && !file,
+      `${JSON.stringify(problem)} ${describe(file)}`
+    );
+
+    // The backs scanned after turning the stack over, last sheet first, and locked.
+    await putFile(dash, 'dash-duplex-file', 'backs.pdf', 'application/pdf', await sidesPdf(['Back 3', 'Back 2', 'Back 1'], 'kit-pass'));
+    ({ state, file } = await dashConvert('fronts.pdf', 'application/pdf', await sidesPdf(['Front 1', 'Front 2', 'Front 3']), 'pdf-duplex', {
+      password: 'kit-pass',
+    }));
+    check('fronts + reversed locked backs: ends as done', state.text === 'Done', JSON.stringify(state));
+    let labels = file ? await labelsOf(file) : 'no file';
+    check(
+      'fronts_duplex.pdf reads front 1, back 1, front 2...; no password',
+      file?.name === 'fronts_duplex.pdf' && !file.bytes.includes('/Encrypt') && labels === reading,
+      `${describe(file)}: ${labels}`
+    );
+
+    await putFile(dash, 'dash-duplex-file', 'backs.pdf', 'application/pdf', await sidesPdf(['Back 2', 'Back 1']));
+    ({ state, file } = await dashConvert('fronts.pdf', 'application/pdf', await sidesPdf(['Front 1', 'Front 2', 'Front 3']), 'pdf-duplex', {
+      seconds: 30,
+      expectFile: false,
+    }));
+    check(
+      'three fronts and two backs: refused with both counts, writes no file',
+      state.text === 'Sides do not pair up' && /have 3 pages and the backs 2/.test(state.why ?? '') && !file,
+      JSON.stringify(state)
+    );
+
+    // One PDF: every front, then every back in scanning order.
+    await setReversed(false);
+    ({ state, file } = await dashConvert('scan.pdf', 'application/pdf', await sidesPdf(['Front 1', 'Front 2', 'Front 3', 'Back 1', 'Back 2', 'Back 3']), 'pdf-duplex', {
+      fields: { 'dash-duplex-backs': 'second-half' },
+    }));
+    await setReversed(true);
+    labels = file ? await labelsOf(file) : 'no file';
+    check(
+      'one PDF, backs not reversed: scan_duplex.pdf in reading order',
+      state.text === 'Done' && file?.name === 'scan_duplex.pdf' && labels === reading,
+      `${JSON.stringify(state)} ${describe(file)}: ${labels}`
+    );
+    await dash.evaluate(`(() => {
+      document.getElementById("dash-duplex-file").value = "";
+      document.getElementById("dash-duplex-backs").value = "file";
+    })()`);
   });
 
   // ---- where everything went
