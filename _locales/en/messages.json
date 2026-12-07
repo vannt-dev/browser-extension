@@ -799,6 +799,58 @@
   "insertNeedsPdf": {
     "message": "Choose the PDF to take the pages from first."
   },
+  "formatPdfDuplex": {
+    "message": "Merge a double-sided scan: fronts + backs (.pdf)"
+  },
+  "duplexBacksLabel": {
+    "message": "Where the back sides are:"
+  },
+  "duplexBacksFile": {
+    "message": "In another PDF"
+  },
+  "duplexBacksSecondHalf": {
+    "message": "In the same PDF: every front, then every back"
+  },
+  "duplexFileLabel": {
+    "message": "The PDF of the back sides:"
+  },
+  "duplexReversedLabel": {
+    "message": "Back pages are in reverse order (the stack was turned over to scan them)"
+  },
+  "duplexHint": {
+    "message": "For a double-sided document scanned on a one-sided scanner. Each PDF in the list is the front sides; the result reads front 1, back 1, front 2, back 2... Fronts and backs need the same number of pages: if a side is missing, add it as a blank page with Insert pages first. A locked PDF, the backs included, opens with the PDF password below."
+  },
+  "duplexNeedsBacks": {
+    "message": "Choose the PDF of the back sides first."
+  },
+  "statusDuplexUneven": {
+    "message": "Sides do not pair up"
+  },
+  "duplexUneven": {
+    "message": "The fronts ($NAME$) have $FRONTS$ pages and the backs $BACKS$: a double-sided scan needs a back for every front. Add the missing side as a blank page (Insert pages), then merge again.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "fronts": {
+        "content": "$2"
+      },
+      "backs": {
+        "content": "$3"
+      }
+    }
+  },
+  "duplexOdd": {
+    "message": "$NAME$ has $COUNT$ pages: one PDF with every front and then every back needs an even number of pages. Add the missing side as a blank page (Insert pages), then merge again.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "count": {
+        "content": "$2"
+      }
+    }
+  },
   "menuSign": {
     "message": "✍️ Sign a PDF"
   },

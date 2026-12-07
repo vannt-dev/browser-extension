@@ -2,6 +2,7 @@
 import { t } from './i18n.js';
 import { PDF_ALREADY_PROTECTED, PDF_PASSWORD_NEEDED, PDF_PASSWORD_WRONG } from '../engine/pdf-password.js';
 import { STAMP_TEXT_UNSUPPORTED } from '../engine/stamp-text.js';
+import { DUPLEX_ODD, DUPLEX_UNEVEN } from '../engine/duplex.js';
 
 /**
  * A short status for a file a password kept shut, one that is already protected, or one whose
@@ -12,6 +13,7 @@ export function shortStatus(err) {
   if (err?.code === PDF_PASSWORD_WRONG) return t('statusPasswordWrong');
   if (err?.code === PDF_ALREADY_PROTECTED) return t('statusAlreadyProtected');
   if (err?.code === STAMP_TEXT_UNSUPPORTED) return t('statusStampTextUnsupported');
+  if (err?.code === DUPLEX_UNEVEN || err?.code === DUPLEX_ODD) return t('statusDuplexUneven');
   return null;
 }
 
@@ -28,5 +30,7 @@ export function errorReason(err, page) {
   if (err?.code === PDF_PASSWORD_WRONG) return t('pdfPasswordWrong', err.fileName);
   if (err?.code === PDF_ALREADY_PROTECTED) return t('pdfAlreadyProtected', err.fileName);
   if (err?.code === STAMP_TEXT_UNSUPPORTED) return t('stampTextUnsupported', err.characters);
+  if (err?.code === DUPLEX_UNEVEN) return t('duplexUneven', err.fileName, String(err.fronts), String(err.backs));
+  if (err?.code === DUPLEX_ODD) return t('duplexOdd', err.fileName, String(err.fronts));
   return err?.message || '';
 }
