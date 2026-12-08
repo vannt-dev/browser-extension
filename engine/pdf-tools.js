@@ -1070,14 +1070,32 @@ async function drawAnswers(doc, fields, flatten) {
     const missing = letters.filter((ch) => !drawable.has(ch.codePointAt(0)));
     if (missing.length) throw formTextError(missing);
   }
-  for (const { field } of redraw) {
+  for (const { field, kind } of redraw) {
+    // A tick box or a choice of options keeps its own font (ZapfDingbats, for the tick): pdf-lib
+    // would name a dummy one.
+    const DA = PDFName.of('DA');
+    const ownLook =
+      kind === 'checkbox' || kind === 'radio'
+        ? [field.acroField.dict, ...field.acroField.getWidgets().map((widget) => widget.dict)].map((dict) => [dict, dict.get(DA)])
+        : [];
     try {
       field.defaultUpdateAppearances(font);
+      for (const [dict, look] of ownLook) {
+        if (look) dict.set(DA, look);
+        else dict.delete(DA);
+      }
     } catch (error) {
       // A field pdf-lib cannot draw (rich text, for one) keeps the look it had.
       console.warn(`Fill PDF form: ${field.getName()} keeps its old look:`, error);
     }
   }
+  // The fields now name this font for what is typed into them later; a viewer looks it up in
+  // the form's own fonts, which pdf-lib does not add it to.
+  const acroForm = doc.getForm().acroForm.dict;
+  if (!(acroForm.lookup(PDFName.of('DR')) instanceof PDFDict)) acroForm.set(PDFName.of('DR'), doc.context.obj({}));
+  const resources = acroForm.lookup(PDFName.of('DR'), PDFDict);
+  if (!(resources.lookup(PDFName.of('Font')) instanceof PDFDict)) resources.set(PDFName.of('Font'), doc.context.obj({}));
+  resources.lookup(PDFName.of('Font'), PDFDict).set(PDFName.of(font.name), font.ref);
 }
 
 /**
