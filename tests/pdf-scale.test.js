@@ -103,13 +103,15 @@ describe('paperFor', () => {
 
 describe('scalePdfToPaper', () => {
   // Portrait, larger than A4; a quarter-turned landscape page; a half turn; a three-quarter turn;
-  // a small page cropped away from 0, 0; and a blank page with no content at all.
+  // a small page cropped away from 0, 0; a cropped page turned a quarter; and a blank page with
+  // no content at all.
   const mixed = [
     { size: [700, 1000] },
     { size: [500, 300], rotate: 90 },
     { size: [612, 792], rotate: 180 },
     { size: [400, 300], rotate: 270 },
     { size: [500, 400], crop: [60, 50, 300, 200] },
+    { size: [500, 400], crop: [40, 70, 200, 300], rotate: 90 },
     { size: [300, 300], blank: true },
   ];
 
@@ -118,10 +120,19 @@ describe('scalePdfToPaper', () => {
     const result = await scalePdfToPaper(new File([bytes], 'report.pdf'), { size: 'A4', orientation: 'portrait' });
 
     expect(result.filename).toBe('report_A4.pdf');
-    expect(result.pageCount).toBe(6);
+    expect(result.pageCount).toBe(7);
     expect(result.blob.type).toBe('application/pdf');
     const [w, h] = PAPER_SIZES.A4;
-    expect(await boxes(result.blob)).toEqual(Array(6).fill({ media: [0, 0, w, h], rotate: 0 }));
+    expect(await boxes(result.blob)).toEqual(Array(7).fill({ media: [0, 0, w, h], rotate: 0 }));
+    // What is drawn is the page's visible box and nothing outside it.
+    const drawnBoxes = (await PDFDocument.load(await result.blob.arrayBuffer())).getPages().map((page) => {
+      const xObjects = page.node.Resources().lookup(PDFName.of('XObject'));
+      const [name] = xObjects.keys();
+      return xObjects.lookup(name).dict.lookup(PDFName.of('BBox')).asArray().map((n) => n.asNumber());
+    });
+    expect(drawnBoxes[0]).toEqual([0, 0, 700, 1000]);
+    expect(drawnBoxes[4]).toEqual([60, 50, 360, 250]);
+    expect(drawnBoxes[5]).toEqual([40, 70, 240, 370]);
 
     const source = await readView(bytes);
     const out = await readView(await result.blob.arrayBuffer());
@@ -129,7 +140,7 @@ describe('scalePdfToPaper', () => {
     // Large pages shrink and small ones grow.
     expect(scales[0]).toBeLessThan(1);
     expect(scales[4]).toBeGreaterThan(1.5);
-    expect(out[5].markers).toEqual({});
+    expect(out[6].markers).toEqual({});
   });
 
   it('keeps each page as it is seen: landscape on landscape paper, portrait on portrait', async () => {
@@ -140,8 +151,8 @@ describe('scalePdfToPaper', () => {
     const portrait = [612, 792];
     const landscape = [792, 612];
     // Seen as: portrait, portrait (500x300 turned), portrait, portrait (400x300 turned),
-    // landscape (its 300x200 crop), square.
-    const papers = [portrait, portrait, portrait, portrait, landscape, portrait];
+    // landscape (its 300x200 crop), landscape (its 200x300 crop turned), square.
+    const papers = [portrait, portrait, portrait, portrait, landscape, landscape, portrait];
     expect((await boxes(result.blob)).map((b) => b.media)).toEqual(papers.map(([pw, ph]) => [0, 0, pw, ph]));
     const source = await readView(bytes);
     const out = await readView(await result.blob.arrayBuffer());
@@ -166,8 +177,29 @@ describe('scalePdfToPaper', () => {
     for (let n = 1; n <= pdf.numPages; n++) {
       words.push((await (await pdf.getPage(n)).getTextContent()).items.map((item) => item.str).join(' ').trim());
     }
-    expect(words).toEqual(['P1low P1high', 'P2low P2high', 'P3low P3high', 'P4low P4high', 'P5low P5high', '']);
+    expect(words).toEqual(['P1low P1high', 'P2low P2high', 'P3low P3high', 'P4low P4high', 'P5low P5high', 'P6low P6high', '']);
     expect(result.filename).toBe('doc_A5.pdf');
+  });
+
+  it('turns and crops a page the way its page tree says, when the page does not say itself', async () => {
+    // pdf-lib writes the turn and the boxes on each page; other PDF makers often put them on the
+    // page tree above it, for every page at once.
+    const doc = await PDFDocument.load(await pdfBytes([{ size: [500, 300], crop: [20, 30, 400, 250], rotate: 270 }]));
+    const page = doc.getPage(0);
+    const tree = doc.catalog.Pages();
+    for (const key of ['Rotate', 'CropBox']) {
+      tree.set(PDFName.of(key), page.node.get(PDFName.of(key)));
+      page.node.delete(PDFName.of(key));
+    }
+    const bytes = await doc.save();
+    const source = await readView(bytes);
+    expect([source[0].rotate, source[0].width, source[0].height]).toEqual([270, 250, 400]);
+
+    const result = await scalePdfToPaper(new File([bytes], 'tree.pdf'), { size: 'A4', orientation: 'auto' });
+
+    const [w, h] = PAPER_SIZES.A4;
+    expect(await boxes(result.blob)).toEqual([{ media: [0, 0, w, h], rotate: 0 }]);
+    expectScaledAndCentred(source[0], (await readView(await result.blob.arrayBuffer()))[0], [w, h]);
   });
 
   it('copies what the pages share once, not once per page', async () => {

@@ -392,9 +392,11 @@ export async function scalePdfToPaper(file, { size = 'A4', orientation = 'auto',
     );
     const matrix = fitOnPaper(box, angle, [width, height]).map((n) => Number(n.toFixed(5)));
     // The page becomes a sheet of the paper with nothing but that object on it. The boxes and the
-    // turn are set rather than removed, so none is inherited from the page tree.
+    // turn are set rather than removed, so none is inherited from the page tree; the page's
+    // transparency group stays, so what is drawn blends as it did.
+    const keep = [PDFName.Type, PDFName.Parent, PDFName.of('Group')];
     for (const key of node.keys()) {
-      if (key !== PDFName.Type && key !== PDFName.Parent) node.delete(key);
+      if (!keep.includes(key)) node.delete(key);
     }
     const sheet = [0, 0, width, height];
     node.set(PDFName.MediaBox, context.obj(sheet));
