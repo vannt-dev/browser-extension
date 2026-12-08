@@ -1722,6 +1722,29 @@ try {
       `${describe(file)}: ${JSON.stringify(texts)} ${JSON.stringify(state)}`
     );
 
+    // Forms without tooltips show the fields' full names, often long and without a space
+    // (topmostSubform[0].Page1[0].Address_ReadOrder[0].f1_07[0]): they wrap inside their row.
+    const long = await PDFDocument.create();
+    const longPage = long.addPage([600, 800]);
+    for (let i = 0; i < 4; i++) {
+      long.getForm()
+        .createTextField(`topmostSubform[0].Page1[0].Address_ReadOrder[0].SomeVeryLongSection[0].f1_0${i}[0]`)
+        .addToPage(longPage, { x: 40, y: 700 - i * 40, width: 300, height: 24 });
+    }
+    await putFile(dash, 'form-file-input', 'long-names.pdf', 'application/pdf', Buffer.from(await long.save()));
+    await waitFor((s) => s.rows === 4 && /long|4 field/.test(s.status));
+    const overflow = JSON.parse(await dash.evaluate(`JSON.stringify({
+      page: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth,
+      rows: [...document.querySelectorAll(".form-tool-field")].filter((row) => {
+        const box = row.parentElement.getBoundingClientRect();
+        return row.scrollWidth > row.clientWidth + 1 || row.getBoundingClientRect().right > box.right + 1;
+      }).length })`));
+    check(
+      'long field names without spaces wrap inside their rows, the page does not scroll sideways',
+      overflow.page <= 0 && overflow.rows === 0,
+      JSON.stringify(overflow)
+    );
+
     await putFile(dash, 'form-file-input', 'plain.pdf', 'application/pdf', await formPdf({ fields: false }));
     await waitFor((s) => /no form fields/.test(s.status));
     seen = await shown();

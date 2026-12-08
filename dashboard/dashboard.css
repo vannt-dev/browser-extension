@@ -317,8 +317,14 @@ textarea {
 /* Fill a PDF form: one row per field, two columns where there is room. */
 .form-tool-fields {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
   gap: 12px;
+}
+
+/* A form without tooltips shows the fields' own names, often long and without a space. */
+.form-tool-field {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .form-tool-fields[hidden] {
