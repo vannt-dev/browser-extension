@@ -17,8 +17,10 @@ import {
   PDFTextField,
   StandardFonts,
   decodePDFRawStream,
+  TextAlignment,
   defaultOptionListAppearanceProvider,
   degrees,
+  layoutMultilineText,
   rgb,
 } from '@cantoo/pdf-lib';
 import { PDF_PASSWORD_NEEDED, PDF_PASSWORD_WRONG, pdfAlreadyProtectedError, pdfPasswordError } from './pdf-password.js';
@@ -1059,11 +1061,22 @@ function scrolledListLook(list, widget, font) {
   const TI = PDFName.of('TI');
   const options = list.getOptions();
   const selected = list.getSelected();
-  const top = options.findIndex((option) => selected.includes(option));
-  if (top > 0) list.acroField.dict.set(TI, PDFNumber.of(top));
-  else list.acroField.dict.delete(TI);
   const shown = list.isSorted() ? [...options].sort() : options;
-  const from = Math.max(0, shown.findIndex((option) => selected.includes(option)));
+  const first = shown.findIndex((option) => selected.includes(option));
+  // Laid out as pdf-lib's own drawing does: only an answer below the box needs the scroll.
+  const size = (da) => Number(/([\d.]+)\s+Tf/.exec(da ?? '')?.[1] ?? NaN);
+  const daSize = [widget.dict.lookup(PDFName.of('DA')), list.acroField.dict.lookup(PDFName.of('DA'))]
+    .map((da) => (da instanceof PDFString || da instanceof PDFHexString ? size(da.decodeText()) : NaN))
+    .find((n) => !Number.isNaN(n));
+  const { width, height } = widget.getRectangle();
+  const [w, h] = [90, 270].includes(widget.getAppearanceCharacteristics()?.getRotation() % 360) ? [height, width] : [width, height];
+  const inset = (widget.getBorderStyle()?.getWidth() ?? 0) + 1;
+  const bounds = { x: inset, y: inset, width: w - inset * 2, height: h - inset * 2 };
+  const { lines } = layoutMultilineText(shown.join('\n'), { alignment: TextAlignment.Left, fontSize: daSize, font, bounds });
+  const line = lines.find((l) => l.text === shown[first]);
+  const from = first > 0 && line && line.y < bounds.y ? first : 0;
+  if (from) list.acroField.dict.set(TI, PDFNumber.of(options.indexOf(shown[from])));
+  else list.acroField.dict.delete(TI);
   list.getOptions = () => shown.slice(from);
   try {
     return defaultOptionListAppearanceProvider(list, widget, font);
@@ -1108,6 +1121,9 @@ async function drawAnswers(doc, fields, flatten) {
         if (look) dict.set(DA, look);
         else dict.delete(DA);
       }
+      // A box that had no pictures was given its answer before it had a "ticked" one, so its
+      // state still names "off": set again, the answer picks the picture just drawn.
+      if (ownLook.length) field.acroField.setValue(field.acroField.getValue());
     } catch (error) {
       // A field pdf-lib cannot draw (rich text, for one) keeps the look it had.
       console.warn(`Fill PDF form: ${field.getName()} keeps its old look:`, error);

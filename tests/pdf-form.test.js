@@ -164,6 +164,21 @@ describe('fillPdfForm', () => {
     expect(form.getCheckBox('second').acroField.getDefaultAppearance()).toBe('/ZaDb 0 Tf 0 g');
   });
 
+  it('shows the tick of a box that had no look of its own', async () => {
+    const doc = await PDFDocument.load(await (await formPdf()).arrayBuffer());
+    const widget = doc.getForm().getCheckBox('agree').acroField.getWidgets()[0];
+    widget.dict.delete(PDFName.of('AP'));
+    widget.dict.delete(PDFName.of('AS'));
+    const file = new File([await doc.save({ updateFieldAppearances: false })], 'bare.pdf', { type: 'application/pdf' });
+
+    const form = (await reopen((await fillPdfForm(file, { values: { agree: true } })).blob)).getForm();
+
+    const box = form.getCheckBox('agree');
+    expect(box.isChecked()).toBe(true);
+    // The picture a viewer shows is the one the widget's state (AS) names: the ticked one.
+    expect(box.acroField.getWidgets()[0].getAppearanceState()).toBe(box.acroField.getOnValue());
+  });
+
   it('writes Vietnamese, filled in and flattened', async () => {
     const values = { 'person.name': 'Nguyễn Văn Ánh', city: 'Hue' };
 
@@ -207,37 +222,47 @@ describe('fillPdfForm', () => {
 });
 
 describe('an option list taller than its box', () => {
-  /** A box one line high with six choices, the last one chosen. */
-  async function shortList() {
+  /** A box at y 200 on a page, `height` high, with these choices. */
+  async function listPdf(options, height) {
     const doc = await PDFDocument.create();
     const page = doc.addPage([400, 300]);
     const list = doc.getForm().createOptionList('greek');
-    list.addOptions(['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta']);
-    list.addToPage(page, { x: 40, y: 200, width: 200, height: 20 });
-    return new File([await doc.save()], 'short-list.pdf', { type: 'application/pdf' });
+    list.addOptions(options);
+    list.addToPage(page, { x: 40, y: 200, width: 200, height });
+    return new File([await doc.save()], 'list.pdf', { type: 'application/pdf' });
   }
+  const greek = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta'];
+  const shortList = () => listPdf(greek, 20);
 
-  it('shows the chosen answer, flattened and not', async () => {
+  /** The words drawn inside the box (y 200 to 200 + height): the rest of the list is cut off. */
+  async function textOf(blob, height = 20) {
     const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
     const { pathToFileURL } = await import('url');
     pdfjsLib.GlobalWorkerOptions.workerSrc = pathToFileURL(
       resolve('node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs')
     ).href;
-    const textOf = async (blob) => {
-      const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
-      // Only what is drawn inside the box (y 200 to 220) shows; the rest of the list is cut off.
-      return (await (await pdf.getPage(1)).getTextContent()).items
-        .filter((item) => item.str.trim() && item.transform[5] >= 200 && item.transform[5] <= 220)
-        .map((item) => item.str)
-        .join(' ');
-    };
+    const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+    return (await (await pdf.getPage(1)).getTextContent()).items
+      .filter((item) => item.str.trim() && item.transform[5] >= 200 && item.transform[5] <= 200 + height)
+      .map((item) => item.str)
+      .join(' ');
+  }
 
+  it('leaves a list that fits its box as it is', async () => {
+    const days = await listPdf(['Mon', 'Tue', 'Wed'], 60);
+    const flat = await fillPdfForm(days, { values: { greek: ['Wed'] }, flatten: true });
+    expect(await textOf(flat.blob, 60)).toBe('Mon Tue Wed');
+    const kept = await fillPdfForm(days, { values: { greek: ['Wed'] } });
+    expect((await reopen(kept.blob)).getForm().getOptionList('greek').acroField.dict.has(PDFName.of('TI'))).toBe(false);
+  });
+
+  it('shows the chosen answer, flattened and not', async () => {
     const flat = await fillPdfForm(await shortList(), { values: { greek: ['Zeta'] }, flatten: true });
     expect(await textOf(flat.blob)).toBe('Zeta');
 
     // Still fillable: the list is scrolled to the answer (top index), as viewers show it.
-    const kept = await fillPdfForm(await shortList(), { values: { greek: ['Epsilon'] } });
+    const kept = await fillPdfForm(await shortList(), { values: { greek: ['Zeta'] } });
     const list = (await reopen(kept.blob)).getForm().getOptionList('greek');
-    expect(list.acroField.dict.lookup(PDFName.of('TI'))?.asNumber()).toBe(4);
+    expect(list.acroField.dict.lookup(PDFName.of('TI'))?.asNumber()).toBe(5);
   });
 });
