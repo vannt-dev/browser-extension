@@ -3,7 +3,7 @@
 // fails if a feature breaks or anything tries to leave the package. See the README's section on
 // the offline browser test kit.
 //
-//   npm run test:offline -- [dist-folder-or-zip] [--only=convert,png,text,password,numbers,stamp,protect,crop,ocr,background,compress,insert,sign,compare,duplex,form]
+//   npm run test:offline -- [dist-folder-or-zip] [--only=convert,png,text,password,numbers,stamp,protect,crop,ocr,background,compress,insert,sign,compare,duplex,form,scale]
 //                           [--cases=scan-g4.pdf,...] [--work=<dir>] [--verbose]
 //
 // --only runs some groups, --cases some files of the PDF -> PNG group, --work keeps the browser
@@ -45,7 +45,7 @@ const options = Object.fromEntries(
     })
 );
 const target = resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'dist');
-const groups = ['convert', 'png', 'text', 'password', 'numbers', 'stamp', 'protect', 'crop', 'ocr', 'background', 'compress', 'insert', 'sign', 'compare', 'duplex', 'form'];
+const groups = ['convert', 'png', 'text', 'password', 'numbers', 'stamp', 'protect', 'crop', 'ocr', 'background', 'compress', 'insert', 'sign', 'compare', 'duplex', 'form', 'scale'];
 const only = options.only ? String(options.only).split(',') : groups;
 const say = (...parts) => console.log(...parts);
 
@@ -1749,6 +1749,86 @@ try {
     await waitFor((s) => /no form fields/.test(s.status));
     seen = await shown();
     check('a PDF without a form says so, nothing to save', !seen.save && !seen.fields.length, JSON.stringify(seen));
+  });
+
+  await group('scale', '17. Scale the pages to a paper size (dashboard)', async () => {
+    // A locked PDF of a portrait page, a page turned a quarter (seen portrait) and a small
+    // landscape page, each with a line of text that reads upright as the page is seen.
+    async function mixedPdf(password = '') {
+      const doc = await PDFDocument.create();
+      const font = await doc.embedFont(StandardFonts.Helvetica);
+      const pages = [
+        { size: [700, 1000], text: 'Tall page', rotate: 0, at: [30, 30] },
+        // Turned a quarter clockwise: written a quarter the other way, near the seen bottom left.
+        { size: [500, 300], text: 'Turned page', rotate: 90, at: [470, 30] },
+        { size: [300, 200], text: 'Small landscape', rotate: 0, at: [30, 30] },
+      ];
+      for (const { size, text, rotate, at } of pages) {
+        const page = doc.addPage(size);
+        page.drawText(text, { x: at[0], y: at[1], size: 16, font, rotate: degrees(rotate) });
+        page.setRotation(degrees(rotate));
+      }
+      if (password) doc.encrypt({ userPassword: password, ownerPassword: 'offline-kit-owner' });
+      return Buffer.from(await doc.save());
+    }
+    // Each page as pdf.js shows it: its size, its turn, its text and whether that reads upright.
+    async function pagesOf(file) {
+      try {
+        const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(file.bytes), verbosity: 0 }).promise;
+        const pages = [];
+        for (let n = 1; n <= pdf.numPages; n++) {
+          const page = await pdf.getPage(n);
+          const view = page.getViewport({ scale: 1 });
+          const items = (await page.getTextContent()).items.filter((item) => item.str.trim());
+          const upright = items.every((item) => {
+            const [a, b] = pdfjsLib.Util.transform(view.transform, item.transform);
+            return a > 0 && Math.abs(b) < 1e-6;
+          });
+          const text = items.map((item) => item.str).join(' ');
+          pages.push(`${Math.round(view.width)}x${Math.round(view.height)} r${page.rotate} ${text}${upright ? '' : ' (not upright)'}`);
+        }
+        return pages.join(', ');
+      } catch (error) {
+        return String(error.message);
+      }
+    }
+
+    const shown = await dash.evaluate(`(() => {
+      const select = document.getElementById("dash-target-format");
+      select.value = "pdf-scale";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      const display = (id) => getComputedStyle(document.getElementById(id)).display;
+      return [display("dash-scale-group"), document.getElementById("dash-scale-size").value,
+        document.getElementById("dash-scale-orientation").value].join(",");
+    })()`);
+    check('the paper fields show, A4 and "the way each page is" chosen by default', shown === 'flex,A4,auto', shown);
+
+    let { state, file } = await dashConvert('kit.pdf', 'application/pdf', await mixedPdf('kit-pass'), 'pdf-scale', {
+      password: 'kit-pass',
+    });
+    check('locked PDF on A4, each page its own way: ends as done', state.text === 'Done', JSON.stringify(state));
+    let pages = file ? await pagesOf(file) : 'no file';
+    check(
+      'kit_A4.pdf: two portrait A4 pages and a landscape one, unturned, text upright; no password',
+      file?.name === 'kit_A4.pdf' && !file.bytes.includes('/Encrypt') &&
+        pages === '595x842 r0 Tall page, 595x842 r0 Turned page, 842x595 r0 Small landscape',
+      `${describe(file)}: ${pages}`
+    );
+
+    ({ state, file } = await dashConvert('kit.pdf', 'application/pdf', await mixedPdf(), 'pdf-scale', {
+      fields: { 'dash-scale-size': 'Letter', 'dash-scale-orientation': 'landscape' },
+    }));
+    pages = file ? await pagesOf(file) : 'no file';
+    check(
+      'Letter, landscape for every page: kit_Letter.pdf, every page 792x612',
+      state.text === 'Done' && file?.name === 'kit_Letter.pdf' &&
+        pages === '792x612 r0 Tall page, 792x612 r0 Turned page, 792x612 r0 Small landscape',
+      `${JSON.stringify(state)} ${describe(file)}: ${pages}`
+    );
+    await dash.evaluate(`(() => {
+      document.getElementById("dash-scale-size").value = "A4";
+      document.getElementById("dash-scale-orientation").value = "auto";
+    })()`);
   });
 
   // ---- where everything went

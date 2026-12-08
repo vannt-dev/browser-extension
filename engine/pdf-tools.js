@@ -27,7 +27,8 @@ import { PDF_PASSWORD_NEEDED, PDF_PASSWORD_WRONG, pdfAlreadyProtectedError, pdfP
 import { stampTextError } from './stamp-text.js';
 import { duplexCountError, duplexOrder } from './duplex.js';
 import { formTextError } from './form-text.js';
-import { fromView } from './page-view.js';
+import { fromView, viewSize } from './page-view.js';
+import { fitOnPaper, paperFor } from './paper-size.js';
 import { checkPlacement, placementToPdf } from './signature.js';
 
 /**
@@ -336,6 +337,81 @@ export async function insertPdfPages(
     blob: toBlob(await doc.save()),
     filename: `${baseName(file.name)}_pages_inserted.pdf`,
     pageCount: doc.getPageCount(),
+  };
+}
+
+/** What a page draws, its content streams joined into one, decoded. */
+function pageContent(context, node) {
+  const contents = context.lookup(node.get(PDFName.Contents));
+  const streams = contents instanceof PDFArray ? contents.asArray().map((ref) => context.lookup(ref)) : [contents];
+  const parts = streams
+    .filter(Boolean)
+    .map((stream) => (stream instanceof PDFRawStream ? decodePDFRawStream(stream).decode() : stream.getUnencodedContents()));
+  const joined = new Uint8Array(parts.reduce((total, part) => total + part.length + 1, 0));
+  let at = 0;
+  for (const part of parts) {
+    joined.set(part, at);
+    joined[at + part.length] = 0x0a;
+    at += part.length + 1;
+  }
+  return joined;
+}
+
+/**
+ * Scales every page onto one paper size: the page as the reader sees it (its /Rotate included)
+ * is fitted on the paper with its shape kept, nothing cut off, and centred. Each page is drawn as
+ * a whole, not re-rendered, so text stays text. Links, comments and form fields are left out:
+ * they would no longer sit on what they belong to.
+ * @param {File} file
+ * @param {object} [options]
+ * @param {string} [options.size] A4, Letter, Legal, A3 or A5
+ * @param {'auto'|'portrait'|'landscape'} [options.orientation] `auto` turns the paper the way
+ *   each page is seen
+ * @param {string} [options.password] The password of a locked PDF
+ * @returns {Promise<{ blob: Blob, filename: string, pageCount: number }>}
+ */
+export async function scalePdfToPaper(file, { size = 'A4', orientation = 'auto', password = '' } = {}) {
+  paperFor(size, orientation, 1, 1);
+  const doc = await load(file, password);
+  const { context } = doc;
+  for (const page of doc.getPages()) {
+    const { node } = page;
+    const box = page.getCropBox();
+    const angle = page.getRotation().angle;
+    const seen = viewSize(box, angle);
+    const [width, height] = paperFor(size, orientation, seen.width, seen.height);
+    // The page as it was, drawn as one object that keeps its text and vectors.
+    const resources = node.getInheritableAttribute(PDFName.Resources);
+    const drawn = context.register(
+      context.flateStream(pageContent(context, node), {
+        Type: 'XObject',
+        Subtype: 'Form',
+        BBox: [box.x, box.y, box.x + box.width, box.y + box.height],
+        Resources: resources ?? {},
+      })
+    );
+    const matrix = fitOnPaper(box, angle, [width, height]).map((n) => Number(n.toFixed(5)));
+    // The page becomes a sheet of the paper with nothing but that object on it. The boxes and the
+    // turn are set rather than removed, so none is inherited from the page tree.
+    for (const key of node.keys()) {
+      if (key !== PDFName.Type && key !== PDFName.Parent) node.delete(key);
+    }
+    const sheet = [0, 0, width, height];
+    node.set(PDFName.MediaBox, context.obj(sheet));
+    node.set(PDFName.CropBox, context.obj(sheet));
+    node.set(PDFName.Rotate, context.obj(0));
+    node.set(PDFName.Resources, context.obj({ XObject: { Page: drawn } }));
+    node.set(PDFName.Contents, context.register(context.flateStream(`q ${matrix.join(' ')} cm /Page Do Q`)));
+  }
+  // Copied into a new PDF, so only what the new pages use is saved: not the old content streams,
+  // the links and fields left out, or a form that would list fields no page shows.
+  const scaled = await PDFDocument.create();
+  const pages = await scaled.copyPages(doc, doc.getPageIndices());
+  pages.forEach((copied) => scaled.addPage(copied));
+  return {
+    blob: toBlob(await scaled.save()),
+    filename: `${baseName(file.name)}_${size}.pdf`,
+    pageCount: scaled.getPageCount(),
   };
 }
 

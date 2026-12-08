@@ -851,6 +851,27 @@
       }
     }
   },
+  "formatPdfScale": {
+    "message": "Đưa các trang về một khổ giấy (.pdf)"
+  },
+  "scaleSizeLabel": {
+    "message": "Khổ giấy:"
+  },
+  "scaleOrientationLabel": {
+    "message": "Chiều giấy:"
+  },
+  "scaleOrientationAuto": {
+    "message": "Theo từng trang (trang ngang lên giấy ngang)"
+  },
+  "scaleOrientationPortrait": {
+    "message": "Dọc, mọi trang"
+  },
+  "scaleOrientationLandscape": {
+    "message": "Ngang, mọi trang"
+  },
+  "scaleHint": {
+    "message": "Mỗi trang được phóng to hoặc thu nhỏ cho vừa khổ giấy, giữ nguyên tỉ lệ, không bị cắt và nằm giữa trang; trang đã xoay vẫn hiện đúng chiều như trước. Trang không bị render lại: chữ vẫn là chữ, bôi đen và tìm được. Liên kết, ghi chú và ô biểu mẫu không được giữ (hãy điền biểu mẫu và lưu dạng làm phẳng trước). PDF có mật khẩu mở bằng ô Mật khẩu PDF bên dưới."
+  },
   "menuSign": {
     "message": "✍️ Ký PDF"
   },
