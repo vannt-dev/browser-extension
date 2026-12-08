@@ -205,3 +205,39 @@ describe('fillPdfForm', () => {
     expect(doc.getPageCount()).toBe(2);
   });
 });
+
+describe('an option list taller than its box', () => {
+  /** A box one line high with six choices, the last one chosen. */
+  async function shortList() {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([400, 300]);
+    const list = doc.getForm().createOptionList('greek');
+    list.addOptions(['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta']);
+    list.addToPage(page, { x: 40, y: 200, width: 200, height: 20 });
+    return new File([await doc.save()], 'short-list.pdf', { type: 'application/pdf' });
+  }
+
+  it('shows the chosen answer, flattened and not', async () => {
+    const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const { pathToFileURL } = await import('url');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = pathToFileURL(
+      resolve('node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs')
+    ).href;
+    const textOf = async (blob) => {
+      const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+      // Only what is drawn inside the box (y 200 to 220) shows; the rest of the list is cut off.
+      return (await (await pdf.getPage(1)).getTextContent()).items
+        .filter((item) => item.str.trim() && item.transform[5] >= 200 && item.transform[5] <= 220)
+        .map((item) => item.str)
+        .join(' ');
+    };
+
+    const flat = await fillPdfForm(await shortList(), { values: { greek: ['Zeta'] }, flatten: true });
+    expect(await textOf(flat.blob)).toBe('Zeta');
+
+    // Still fillable: the list is scrolled to the answer (top index), as viewers show it.
+    const kept = await fillPdfForm(await shortList(), { values: { greek: ['Epsilon'] } });
+    const list = (await reopen(kept.blob)).getForm().getOptionList('greek');
+    expect(list.acroField.dict.lookup(PDFName.of('TI'))?.asNumber()).toBe(4);
+  });
+});

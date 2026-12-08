@@ -17,6 +17,7 @@ import {
   PDFTextField,
   StandardFonts,
   decodePDFRawStream,
+  defaultOptionListAppearanceProvider,
   degrees,
   rgb,
 } from '@cantoo/pdf-lib';
@@ -1050,6 +1051,28 @@ function lettersDrawn(field, kind) {
 }
 
 /**
+ * An option list drawn from its first answer down, and its top index (TI) set to it, as a viewer
+ * scrolls it: pdf-lib draws from the first choice, so an answer lower down was cut off, and
+ * a flattened form then showed choices that were not the answer.
+ */
+function scrolledListLook(list, widget, font) {
+  const TI = PDFName.of('TI');
+  const options = list.getOptions();
+  const selected = list.getSelected();
+  const top = options.findIndex((option) => selected.includes(option));
+  if (top > 0) list.acroField.dict.set(TI, PDFNumber.of(top));
+  else list.acroField.dict.delete(TI);
+  const shown = list.isSorted() ? [...options].sort() : options;
+  const from = Math.max(0, shown.findIndex((option) => selected.includes(option)));
+  list.getOptions = () => shown.slice(from);
+  try {
+    return defaultOptionListAppearanceProvider(list, widget, font);
+  } finally {
+    delete list.getOptions;
+  }
+}
+
+/**
  * Draws again how the changed fields look (and any field with no look of its own): in Helvetica
  * when it can write every letter, else in the bundled Noto Sans (Latin, Vietnamese included).
  */
@@ -1079,7 +1102,8 @@ async function drawAnswers(doc, fields, flatten) {
         ? [field.acroField.dict, ...field.acroField.getWidgets().map((widget) => widget.dict)].map((dict) => [dict, dict.get(DA)])
         : [];
     try {
-      field.defaultUpdateAppearances(font);
+      if (kind === 'list') field.updateAppearances(font, scrolledListLook);
+      else field.defaultUpdateAppearances(font);
       for (const [dict, look] of ownLook) {
         if (look) dict.set(DA, look);
         else dict.delete(DA);
