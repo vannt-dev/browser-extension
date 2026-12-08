@@ -131,6 +131,39 @@ describe('fillPdfForm', () => {
     expect(xObjects?.keys().length).toBeGreaterThan(0);
   });
 
+  it.each([
+    ['Latin', answers],
+    ['Vietnamese', { ...answers, 'person.name': 'Nguyễn Văn Ánh' }],
+  ])('keeps the font each field names (%s) in the form, so it can be typed into again', async (_, values) => {
+    const form = (await reopen((await fillPdfForm(await formPdf(), { values })).blob)).getForm();
+    const fonts = form.acroForm.dict.lookup(PDFName.of('DR'))?.lookup(PDFName.of('Font'));
+
+    for (const name of ['person.name', 'city', 'notes', 'days']) {
+      const da = form.getField(name).acroField.getDefaultAppearance();
+      const font = fonts?.lookup(PDFName.of(/\/(\S+)\s+[\d.]+\s+Tf/.exec(da)[1]));
+      expect(font?.lookup(PDFName.of('Type')), `${name}: ${da}`).toBe(PDFName.of('Font'));
+    }
+  });
+
+  it("keeps a tick box's own font, ticked or not", async () => {
+    // As Acrobat writes them: the ZapfDingbats font and no picture for "off", which makes pdf-lib
+    // draw the box again and name a dummy font.
+    const doc = await PDFDocument.load(await (await formPdf()).arrayBuffer());
+    const box = doc.getForm().createCheckBox('second');
+    box.addToPage(doc.getPage(0), { x: 80, y: 600 });
+    for (const name of ['agree', 'second']) {
+      const field = doc.getForm().getCheckBox(name).acroField;
+      field.setDefaultAppearance('/ZaDb 0 Tf 0 g');
+      field.getWidgets()[0].dict.lookup(PDFName.of('AP')).lookup(PDFName.of('N')).delete(PDFName.of('Off'));
+    }
+    const file = new File([await doc.save({ updateFieldAppearances: false })], 'boxes.pdf', { type: 'application/pdf' });
+
+    const form = (await reopen((await fillPdfForm(file, { values: { agree: true, 'person.name': 'Nguyễn' } })).blob)).getForm();
+
+    expect(form.getCheckBox('agree').acroField.getDefaultAppearance()).toBe('/ZaDb 0 Tf 0 g');
+    expect(form.getCheckBox('second').acroField.getDefaultAppearance()).toBe('/ZaDb 0 Tf 0 g');
+  });
+
   it('writes Vietnamese, filled in and flattened', async () => {
     const values = { 'person.name': 'Nguyễn Văn Ánh', city: 'Hue' };
 
