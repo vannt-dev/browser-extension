@@ -61,6 +61,7 @@
                 <option value="pdf-delete" data-i18n="formatPdfDelete">Delete PDF pages (.pdf)</option>
                 <option value="pdf-reorder" data-i18n="formatPdfReorder">Reorder PDF pages (.pdf)</option>
                 <option value="pdf-insert" data-i18n="formatPdfInsert">Insert pages into a PDF (.pdf)</option>
+                <option value="pdf-scale" data-i18n="formatPdfScale">Scale the pages to a paper size (.pdf)</option>
                 <option value="pdf-number" data-i18n="formatPdfNumber">Add page numbers to a PDF (.pdf)</option>
                 <option value="pdf-stamp" data-i18n="formatPdfStamp">Stamp a PDF with a text or a picture (.pdf)</option>
                 <option value="pdf-protect" data-i18n="formatPdfProtect">Protect a PDF with a password (.pdf)</option>
@@ -131,6 +132,23 @@
               <label class="crop-check"><input type="checkbox" id="dash-duplex-reversed" checked> <span data-i18n="duplexReversedLabel">Back pages are in reverse order (the stack was turned over to scan them)</span></label>
               <p id="dash-duplex-error" role="alert" style="font-size: 13px; color: #ef4444; margin: 0; display: none;"></p>
               <p style="font-size: 13px; color: var(--text-secondary); margin: 0;" data-i18n="duplexHint">For a double-sided document scanned on a one-sided scanner. Each PDF in the list is the front sides; the result reads front 1, back 1, front 2, back 2... Fronts and backs need the same number of pages: if a side is missing, add it as a blank page with Insert pages first. A locked PDF, the backs included, opens with the PDF password below.</p>
+            </div>
+            <div class="form-group" id="dash-scale-group" style="display: none;">
+              <label for="dash-scale-size" data-i18n="scaleSizeLabel">Paper size:</label>
+              <select id="dash-scale-size" class="dash-select">
+                <option value="A4" selected>A4 (210 x 297 mm)</option>
+                <option value="Letter">Letter (8.5 x 11 in)</option>
+                <option value="Legal">Legal (8.5 x 14 in)</option>
+                <option value="A3">A3 (297 x 420 mm)</option>
+                <option value="A5">A5 (148 x 210 mm)</option>
+              </select>
+              <label for="dash-scale-orientation" data-i18n="scaleOrientationLabel">Paper turned:</label>
+              <select id="dash-scale-orientation" class="dash-select">
+                <option value="auto" selected data-i18n="scaleOrientationAuto">The way each page is (landscape pages on landscape paper)</option>
+                <option value="portrait" data-i18n="scaleOrientationPortrait">Portrait, every page</option>
+                <option value="landscape" data-i18n="scaleOrientationLandscape">Landscape, every page</option>
+              </select>
+              <p style="font-size: 13px; color: var(--text-secondary); margin: 0;" data-i18n="scaleHint">Every page is made larger or smaller to fit the paper, its shape kept, nothing cut off, and centred; a turned page stays the way it is seen. Pages are not re-rendered: text stays text you can select and search. Links, comments and form fields are left out (fill a form and save it flattened first). A locked PDF opens with the PDF password below.</p>
             </div>
             <div class="form-group" id="dash-number-group" style="display: none;">
               <label for="dash-number-position" data-i18n="numberPositionLabel">Where the numbers go:</label>

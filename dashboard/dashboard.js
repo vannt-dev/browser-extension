@@ -89,6 +89,11 @@ function showDuplexProblem(problem) {
   error.textContent = problem;
   error.style.display = problem ? 'block' : 'none';
 }
+// Scale pages to a paper size: which paper, and turned which way (auto: as each page is seen).
+const SCALE_OPTIONS = () => ({
+  size: field('dash-scale-size')?.value || 'A4',
+  orientation: field('dash-scale-orientation')?.value || 'auto',
+});
 // How much image quality Compress PDF keeps: low, medium or high.
 const COMPRESS_LEVEL = () => field('dash-compress-level')?.value || 'medium';
 // A size as people read it: 820 KB, 2.4 MB.
@@ -164,6 +169,7 @@ function showFormatFields() {
     if (field(id)) field(id).style.display = show ? 'flex' : 'none';
   }
   showDuplexProblem('');
+  if (field('dash-scale-group')) field('dash-scale-group').style.display = format === 'pdf-scale' ? 'flex' : 'none';
   // Compress PDF has its own choice of picture quality; the image slider would do nothing there.
   const qualityGroup = field('dash-quality-group');
   if (qualityGroup) qualityGroup.style.display = format === 'pdf-compress' ? 'none' : '';
@@ -900,6 +906,12 @@ async function processDashSingleFile(file, targetFormat, quality) {
     if (!isPdfFile(file)) throw new Error(t('statusSkippedNotPdf'));
     const { mergeDuplexScan } = await loadPdfTools();
     return mergeDuplexScan(file, { ...DUPLEX_OPTIONS(), ...PDF_OPTIONS() });
+  }
+
+  if (targetFormat === 'pdf-scale') {
+    if (!isPdfFile(file)) throw new Error(t('statusSkippedNotPdf'));
+    const { scalePdfToPaper } = await loadPdfTools();
+    return scalePdfToPaper(file, { ...SCALE_OPTIONS(), ...PDF_OPTIONS() });
   }
 
   if (targetFormat === 'pdf-compress') {

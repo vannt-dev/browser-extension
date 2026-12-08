@@ -851,6 +851,27 @@
       }
     }
   },
+  "formatPdfScale": {
+    "message": "Scale the pages to a paper size (.pdf)"
+  },
+  "scaleSizeLabel": {
+    "message": "Paper size:"
+  },
+  "scaleOrientationLabel": {
+    "message": "Paper turned:"
+  },
+  "scaleOrientationAuto": {
+    "message": "The way each page is (landscape pages on landscape paper)"
+  },
+  "scaleOrientationPortrait": {
+    "message": "Portrait, every page"
+  },
+  "scaleOrientationLandscape": {
+    "message": "Landscape, every page"
+  },
+  "scaleHint": {
+    "message": "Every page is made larger or smaller to fit the paper, its shape kept, nothing cut off, and centred; a turned page stays the way it is seen. Pages are not re-rendered: text stays text you can select and search. Links, comments and form fields are left out (fill a form and save it flattened first). A locked PDF opens with the PDF password below."
+  },
   "menuSign": {
     "message": "✍️ Sign a PDF"
   },
