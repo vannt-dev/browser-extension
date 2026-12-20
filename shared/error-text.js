@@ -1,4 +1,4 @@
-/*! SPDX-License-Identifier: MIT | Copyright (c) 2026 Van Nguyen | github.com/vannt-dev/browser-extension */
+/*! SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0 | Copyright (c) 2026 Van Nguyen | github.com/vannt-dev/browser-extension */
 import { t } from './i18n.js';
 import { PDF_ALREADY_PROTECTED, PDF_PASSWORD_NEEDED, PDF_PASSWORD_WRONG } from '../engine/pdf-password.js';
 import { STAMP_TEXT_UNSUPPORTED } from '../engine/stamp-text.js';

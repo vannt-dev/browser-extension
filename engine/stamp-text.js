@@ -1,4 +1,4 @@
-/*! SPDX-License-Identifier: MIT | Copyright (c) 2026 Van Nguyen | github.com/vannt-dev/browser-extension */
+/*! SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0 | Copyright (c) 2026 Van Nguyen | github.com/vannt-dev/browser-extension */
 
 /** The stamp text has characters the stamp font cannot draw, such as Chinese or Arabic. */
 export const STAMP_TEXT_UNSUPPORTED = 'stamp-text-unsupported';

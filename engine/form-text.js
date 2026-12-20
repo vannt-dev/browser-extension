@@ -1,4 +1,4 @@
-/*! SPDX-License-Identifier: MIT | Copyright (c) 2026 Van Nguyen | github.com/vannt-dev/browser-extension */
+/*! SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0 | Copyright (c) 2026 Van Nguyen | github.com/vannt-dev/browser-extension */
 
 /** An answer in a PDF form has characters the form font cannot write, such as Chinese or Arabic. */
 export const FORM_TEXT_UNSUPPORTED = 'form-text-unsupported';

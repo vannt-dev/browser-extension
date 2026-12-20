@@ -1,4 +1,4 @@
-/*! SPDX-License-Identifier: MIT | Copyright (c) 2026 Van Nguyen | github.com/vannt-dev/browser-extension */
+/*! SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0 | Copyright (c) 2026 Van Nguyen | github.com/vannt-dev/browser-extension */
 /**
  * Comparing two pictures of pages pixel by pixel. Works on plain { width, height, data } objects
  * (what a canvas's getImageData gives), so it runs without a canvas.
