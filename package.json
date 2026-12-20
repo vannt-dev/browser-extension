@@ -2,7 +2,7 @@
   "name": "universal-file-converter-extension",
   "version": "1.11.0",
   "description": "Universal File Converter Browser Extension (Manifest V3)",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "engines": {
     "node": ">=22.12.0"

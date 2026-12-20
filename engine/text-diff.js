@@ -1,4 +1,4 @@
-/*! SPDX-License-Identifier: MIT | Copyright (c) 2026 Van Nguyen | github.com/vannt-dev/browser-extension */
+/*! SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0 | Copyright (c) 2026 Van Nguyen | github.com/vannt-dev/browser-extension */
 /**
  * Comparing the text of two PDFs, page by page, word by word. Kept free of pdf.js and of the DOM:
  * the dashboard reads the text, this file says what changed.

@@ -6,7 +6,7 @@ import { copyTesseractAssets } from './scripts/copy-tesseract-assets.js';
 import { findRemoteCodeInDir, stripRemoteCode } from './scripts/remote-code.js';
 
 const LICENCE_HEADER =
-  '/*! SPDX-License-Identifier: MIT | Copyright (c) 2026 Van Nguyen | github.com/vannt-dev/browser-extension */';
+  '/*! SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0 | Copyright (c) 2026 Van Nguyen | github.com/vannt-dev/browser-extension */';
 
 // See scripts/remote-code.js: the libraries name scripts on a CDN in branches nothing here runs,
 // and the Chrome Web Store rejects the package for the names alone.
@@ -61,6 +61,9 @@ const copyExtensionAssets = () => {
 
         fs.writeFileSync('dist/manifest.json', JSON.stringify(manifest, null, 2));
       }
+
+      // Whoever gets a copy of the package gets the terms it comes under.
+      fs.copyFileSync('LICENSE', 'dist/LICENSE');
 
       // Only what the extension loads. assets/store holds pictures made for a store page, which
       // nothing in the extension shows; they added over a megabyte to the package.

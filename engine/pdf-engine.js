@@ -1,4 +1,4 @@
-/*! SPDX-License-Identifier: MIT | Copyright (c) 2026 Van Nguyen | github.com/vannt-dev/browser-extension */
+/*! SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0 | Copyright (c) 2026 Van Nguyen | github.com/vannt-dev/browser-extension */
 // The legacy build: pdf.js's main build follows the newest browsers (version 6 calls
 // Uint8Array.prototype.toHex on every document, which Chrome only has since 140), while the
 // legacy one runs on Chrome 125 and later and on the Node versions the tests run on.

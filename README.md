@@ -167,6 +167,8 @@ Tất cả các thao tác xử lý dữ liệu và nhận dạng chữ (OCR) đ�
 
 ## 📄 Giấy phép
 
-Mã nguồn của extension phát hành theo giấy phép [MIT](LICENSE).
+Mã nguồn được công khai theo giấy phép [PolyForm Shield License 1.0.0](LICENSE). Bạn được dùng extension miễn phí, kể cả trong công việc, và được đọc, sửa, chia sẻ mã nguồn theo các điều khoản của giấy phép. Không được dùng mã nguồn để cung cấp một sản phẩm cạnh tranh với extension này, kể cả sản phẩm miễn phí: không được đổi tên rồi đăng bản sao lên cửa hàng extension.
+
+Đoạn trên chỉ là tóm tắt; nội dung có hiệu lực là tệp [LICENSE](LICENSE). Các phiên bản đến hết 1.11.0 được phát hành theo giấy phép MIT và vẫn giữ giấy phép đó. Các thư viện đi kèm giữ giấy phép riêng của chúng.
 
 Gói extension có kèm thư viện giải mã HEIC (`heic-to`, dựa trên libheif) theo giấy phép LGPL-3.0 và SheetJS Community Edition (`xlsx`) theo giấy phép Apache-2.0; nội dung giấy phép và ghi chú đi kèm nằm trong `licenses/` và `THIRD_PARTY_NOTICES.txt` của gói.

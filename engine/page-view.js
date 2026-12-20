@@ -1,4 +1,4 @@
-/*! SPDX-License-Identifier: MIT | Copyright (c) 2026 Van Nguyen | github.com/vannt-dev/browser-extension */
+/*! SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0 | Copyright (c) 2026 Van Nguyen | github.com/vannt-dev/browser-extension */
 /**
  * A PDF page as the reader sees it (after its /Rotate) against the page as it is stored. Kept free
  * of pdf-lib so the dashboard can use it without loading the PDF library.
