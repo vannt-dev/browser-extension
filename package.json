@@ -1,6 +1,6 @@
 {
   "name": "universal-file-converter-extension",
-  "version": "1.11.0",
+  "version": "1.11.1",
   "description": "Universal File Converter Browser Extension (Manifest V3)",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
