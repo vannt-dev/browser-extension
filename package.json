@@ -23,8 +23,8 @@
     "jspdf": "^4.2.1",
     "jszip": "^3.10.2",
     "mammoth": "^1.13.1",
-    "marked": "^18.4.1",
-    "papaparse": "^5.7.1",
+    "marked": "^18.4.2",
+    "papaparse": "^5.7.2",
     "pdfjs-dist": "^6.5.438",
     "tesseract.js": "^7.0.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
@@ -35,7 +35,7 @@
     "@tesseract.js-data/vie": "^1.0.0",
     "jsdom": "^31.3.0",
     "sharp": "^0.35.6",
-    "vite": "^8.4.2",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }
 }
